@@ -1,0 +1,41 @@
+# ── Secrets: never commit real env files ──────────────────────────
+# Only the placeholder template (.env.example) and the fake test values
+# (.env.testing) are allowed into git.
+.env
+.env.*
+!.env.example
+!.env.testing
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.testing
+
+
+# ── Backend (Laravel) ─────────────────────────────────────────────
+backend/vendor/
+backend/node_modules/
+backend/storage/*.key
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*
+backend/.phpunit.result.cache
+backend/.phpunit.cache/
+
+# ── Frontend (Nuxt) ───────────────────────────────────────────────
+frontend/node_modules/
+frontend/.nuxt/
+frontend/.output/
+frontend/.data/
+frontend/.cache/
+frontend/dist/
+frontend/coverage/
+
+# ── OS / editor noise ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.log

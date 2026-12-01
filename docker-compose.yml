@@ -1,0 +1,93 @@
+# Multi-brand AI live chat — local development stack.
+#
+# Services
+#   postgres  database (PostgreSQL 16)          — private, not published to the PC
+#   redis     queue, locks, cache (Redis 7)      — private, not published to the PC
+#   backend   Laravel API on http://localhost:8000
+#   worker    Laravel queue worker (runs AI replies as background jobs)
+#   frontend  Nuxt pages on http://acme.localhost:3000 and http://orbit.localhost:3000
+#
+# Secrets live only in the root .env (created by scripts/setup-env, never committed).
+# Only backend and worker receive it. The frontend receives explicit public values only.
+#
+# Published ports are bound to 127.0.0.1 so they are reachable from this PC only,
+# not from other devices on the network. Ports 5432 and 8080 are left alone because
+# other software on this PC already uses them.
+
+name: novax-chat
+
+x-backend-common: &backend-common
+  build:
+    context: ./docker/backend
+    dockerfile: Dockerfile
+  image: novax-chat-backend:dev
+  working_dir: /var/www/backend
+  volumes:
+    - ./backend:/var/www/backend
+  env_file:
+    - path: .env
+      required: true
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-chat}
+      POSTGRES_USER: ${DB_USERNAME:-chat}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (run scripts/setup-env first)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    <<: *backend-common
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+    environment:
+      PHP_CLI_SERVER_WORKERS: "4"
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    <<: *backend-common
+    command: ["php", "artisan", "queue:work", "--sleep=1", "--tries=1", "--timeout=30"]
+    restart: unless-stopped
+
+  frontend:
+    image: node:24-bookworm-slim
+    working_dir: /app
+    command: ["sh", "-c", "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 3000"]
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    environment:
+      # Public values only. Never add secrets here: everything in this list
+      # can end up in the browser.
+      NUXT_PUBLIC_API_BASE: http://localhost:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  frontend_node_modules:
+    name: novax-chat_frontend_node_modules
