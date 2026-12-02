@@ -3,8 +3,10 @@
 One app, two brands (ACME and ORBIT). Players chat in English, Malay or Chinese
 with each brand's persona; unsafe or unsure questions go quietly to staff.
 
-> **Status:** phase 1 (brands & data) — two separated brands with demo data,
-> one-click demo login and brand pages. Chat, realtime and the AI agent arrive in phases 2–5.
+> **Status:** phase 3 — live chat with realtime (Pusher), staff inbox, and the
+> assistant's pipeline: safety checks, instant answers from real data, reply
+> checker and quiet handoff to staff. The real AI model arrives in phase 4, the
+> eval (`php artisan chat:eval`) in phase 5.
 
 ## Requirements
 - Docker Desktop (running)
@@ -23,6 +25,7 @@ Demo data: 2 brands × 5 players + 2 staff — see `docs/seed-data.md`.
 Then open:
 - ACME player page: http://acme.localhost:3000
 - ORBIT player page: http://orbit.localhost:3000
+- Staff inbox: http://acme.localhost:3000/staff (and orbit…/staff)
 - Backend health check: http://localhost:8000/up
 
 (`*.localhost` addresses work in Chrome and Edge without any setup.)

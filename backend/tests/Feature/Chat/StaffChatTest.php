@@ -4,6 +4,7 @@
 | Staff API (brief Part G; decisions P2-01, P2-03, P2-05, P2-10, P2-13 staff side).
 */
 
+use App\Agent\Jobs\ProcessTurn;
 use App\Chat\ChatBroadcast;
 use App\Chat\ChatService;
 use App\Chat\Jobs\AutoCloseIfIdle;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\Event;
 beforeEach(function () {
     $this->seed(DatabaseSeeder::class);
     Event::fake([ChatBroadcast::class]);
-    Bus::fake([AutoCloseIfIdle::class]);
+    // These tests check the chat layer alone; the agent has its own tests (tests/Feature/Agent).
+    Bus::fake([AutoCloseIfIdle::class, ProcessTurn::class]);
     $this->ahmad = seededUser('ahmad@acme.test');
     $this->farah = seededUser('farah@acme.test');
     $this->kenneth = seededUser('kenneth@acme.test');

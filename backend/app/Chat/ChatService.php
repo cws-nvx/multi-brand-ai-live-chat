@@ -2,6 +2,9 @@
 
 namespace App\Chat;
 
+use App\Agent\HandoffReasons;
+use App\Agent\Jobs\ProcessTurn;
+use App\Agent\SecretMasker;
 use App\Chat\Exceptions\ConversationClosed;
 use App\Chat\Jobs\AutoCloseIfIdle;
 use App\Models\Conversation;
@@ -56,13 +59,24 @@ final class ChatService
 
         $this->announceMessage($message, $conversation, $player);
 
+        // P3-01 turn collector: answer after a short pause, so messages sent
+        // close together become one turn (ProcessTurn checks it is the latest).
+        ProcessTurn::dispatch($conversation->tenant_id, $conversation->id, $message->id)
+            ->onConnection(config('agent.queue_connection'))
+            ->onQueue(config('agent.queue'))
+            ->delay(now()->addSeconds((int) config('agent.turn_collect_seconds')));
+
         return ['message' => $message, 'created' => true];
     }
 
     /** @return array{0: Message, 1: Conversation} */
     private function storePlayerMessage(User $player, string $body, ?string $clientMessageId): array
     {
-        return DB::transaction(function () use ($player, $body, $clientMessageId) {
+        // P3-06 / R2-06: hide passwords, one-time codes and card numbers
+        // BEFORE saving - the secret is never stored anywhere.
+        $masked = SecretMasker::mask($body);
+
+        return DB::transaction(function () use ($player, $masked, $clientMessageId) {
             [$conversation] = $this->currentOrNewConversation($player);
             $conversation = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail();
 
@@ -70,10 +84,18 @@ final class ChatService
                 'conversation_id' => $conversation->id,
                 'sender_type' => Message::FROM_USER,
                 'sender_user_id' => $player->id,
-                'kind' => 'text',
-                'body' => $body,
+                'kind' => Message::KIND_TEXT,
+                'body' => $masked['text'],
                 'client_message_id' => $clientMessageId,
             ])->refresh();
+
+            if ($masked['kinds'] !== []) {
+                $conversation->addFlag(Conversation::FLAG_SHARED_SENSITIVE);
+                $this->recordEvent($conversation, ConversationEvent::SECRET_HIDDEN, 'system', null, [
+                    'message_id' => $message->id,
+                    'kinds' => $masked['kinds'],
+                ]);
+            }
 
             $conversation->last_message_at = $message->created_at;
             $conversation->waiting_since ??= $message->created_at;
@@ -81,6 +103,48 @@ final class ChatService
 
             return [$message, $conversation];
         });
+    }
+
+    /* ─────────────────────────── automatic messages (agent) ─────────────────────────── */
+
+    /** Store an automatic brand message. Call inside the caller's transaction. */
+    public function storeAutomatic(Conversation $conversation, string $kind, string $body): Message
+    {
+        return Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_type' => Message::FROM_AI,
+            'sender_user_id' => null,
+            'kind' => $kind,
+            'body' => $body,
+        ])->refresh();
+    }
+
+    /** Send an automatic message to the player (persona name) and staff (full truth). */
+    public function announceAutomatic(Message $message, Conversation $conversation): void
+    {
+        $player = User::query()->findOrFail($conversation->user_id);
+        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::user($conversation->tenant_id, $player->id),
+            $this->presenter->forPlayer($message, $player));
+        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::staff($conversation->tenant_id),
+            $this->presenter->forStaff($message));
+    }
+
+    /** Handoff alert with the two-line summary - staff channel only (silent for the player). */
+    public function announceHandoff(Conversation $conversation): void
+    {
+        $this->broadcast(ChatBroadcast::AI_HANDOFF_TRIGGERED, Channels::staff($conversation->tenant_id), [
+            'conversation_id' => $conversation->id,
+            'reason' => $conversation->handoff_reason,
+            'reason_label' => HandoffReasons::label($conversation->handoff_reason),
+            'priority' => $conversation->priority,
+            'summary' => $conversation->handoff_summary,
+            'flags' => $conversation->flagList(),
+        ]);
+    }
+
+    public function scheduleAutoCloseAfter(Conversation $conversation, Message $brandMessage): void
+    {
+        $this->scheduleAutoClose($conversation, $brandMessage);
     }
 
     /**
@@ -198,7 +262,7 @@ final class ChatService
 
             if ($conversation->status !== Conversation::HANDED_OFF) {
                 $conversation->status = Conversation::HANDED_OFF;
-                $this->timeline($conversation, ConversationEvent::TAKEN_OVER, 'staff', $staff->id);
+                $this->recordEvent($conversation, ConversationEvent::TAKEN_OVER, 'staff', $staff->id);
             }
 
             $conversation->assigned_staff_id ??= $staff->id;
@@ -271,7 +335,7 @@ final class ChatService
             $conversation->waiting_since = null;
             $conversation->save();
 
-            $this->timeline($conversation, $eventType, $staff ? 'staff' : 'system', $staff?->id);
+            $this->recordEvent($conversation, $eventType, $staff ? 'staff' : 'system', $staff?->id);
 
             return $conversation;
         });
@@ -326,7 +390,7 @@ final class ChatService
                 'user_id' => $player->id,
                 'status' => Conversation::OPEN,
             ]));
-            $this->timeline($conversation, ConversationEvent::CREATED, 'user', $player->id);
+            $this->recordEvent($conversation, ConversationEvent::CREATED, 'user', $player->id);
 
             return [$conversation, true];
         } catch (UniqueConstraintViolationException) {
@@ -344,7 +408,8 @@ final class ChatService
             ->first();
     }
 
-    private function timeline(Conversation $conversation, string $type, string $actorType, ?int $actorUserId, ?array $data = null): void
+    /** Append one entry to the chat's timeline (who did what, when). */
+    public function recordEvent(Conversation $conversation, string $type, string $actorType, ?int $actorUserId, ?array $data = null): void
     {
         ConversationEvent::create([
             'conversation_id' => $conversation->id,
@@ -368,7 +433,7 @@ final class ChatService
     }
 
     /** Queue row changed (status, waiting, last message...) - staff only. */
-    private function announceConversation(Conversation $conversation): void
+    public function announceConversation(Conversation $conversation): void
     {
         $conversation = Conversation::query()->with('player')->findOrFail($conversation->id);
         $last = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('id')->first();

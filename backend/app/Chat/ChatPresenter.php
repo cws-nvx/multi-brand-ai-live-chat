@@ -2,6 +2,8 @@
 
 namespace App\Chat;
 
+use App\Agent\HandoffReasons;
+use App\Models\AiTurn;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\TenantAiSetting;
@@ -82,7 +84,9 @@ final class ChatPresenter
                 ? ['id' => $c->assigned_staff_id, 'name' => $this->nameOf($c->assigned_staff_id)]
                 : null,
             'handoff_reason' => $c->handoff_reason,
+            'handoff_reason_label' => HandoffReasons::label($c->handoff_reason),
             'handoff_summary' => $c->handoff_summary,
+            'flags' => $c->flagList(),
             'waiting_since' => $c->waiting_since?->toIso8601String(),
             'last_message_at' => $c->last_message_at?->toIso8601String(),
             'last_message' => $last ? [
@@ -95,6 +99,30 @@ final class ChatPresenter
             'user_last_read_message_id' => $c->user_last_read_message_id,
             'closed_at' => $c->closed_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** One turn record (R2-09) - staff page only. */
+    public function turnForStaff(AiTurn $t): array
+    {
+        return [
+            'id' => $t->id,
+            'first_message_id' => $t->first_message_id,
+            'last_message_id' => $t->last_message_id,
+            'language' => $t->language,
+            'route' => $t->route,
+            'reason' => $t->reason,
+            'reason_label' => $t->handed_off ? HandoffReasons::label($t->reason) : $t->reason,
+            'tools' => $t->tools,
+            'guard_blocked' => $t->guard_blocked,
+            'guard_problems' => $t->guard_problems,
+            'handed_off' => $t->handed_off,
+            'model' => $t->model,
+            'tokens_in' => $t->tokens_in,
+            'tokens_out' => $t->tokens_out,
+            'cost_usd' => $t->cost_usd,
+            'duration_ms' => $t->duration_ms,
+            'created_at' => $t->created_at?->toIso8601String(),
         ];
     }
 

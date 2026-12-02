@@ -6,6 +6,7 @@ use App\Chat\ChatPresenter;
 use App\Chat\ChatService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendChatMessageRequest;
+use App\Models\AiTurn;
 use App\Models\Conversation;
 use App\Models\ConversationEvent;
 use App\Models\Message;
@@ -79,8 +80,10 @@ final class StaffConversationController extends Controller
             ->limit(20)
             ->get(['id', 'status', 'created_at', 'closed_at']);
         $settings = TenantAiSetting::query()->first();
+        $turns = AiTurn::query()->where('conversation_id', $conversation->id)->orderByDesc('id')->limit(50)->get()->reverse()->values();
 
         return new JsonResponse([
+            'turns' => $turns->map(fn (AiTurn $t) => $this->presenter->turnForStaff($t))->all(),
             'conversation' => $this->presenter->conversationForStaff($conversation, $messages->last()),
             'messages' => $messages->map(fn (Message $m) => $this->presenter->forStaff($m))->all(),
             'timeline' => $events->map(fn (ConversationEvent $e) => [
@@ -101,6 +104,7 @@ final class StaffConversationController extends Controller
                 'name' => $settings?->persona_name,
                 'tone' => $settings?->persona_tone,
             ],
+            'ai_enabled' => (bool) $settings?->ai_enabled,
         ]);
     }
 

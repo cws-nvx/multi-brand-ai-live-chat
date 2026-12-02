@@ -6,7 +6,8 @@
 #   composer  one-off: installs PHP packages, then exits (runs on every "up";
 #             a no-op when nothing changed)
 #   backend   Laravel API on http://localhost:8000
-#   worker    Laravel queue worker (runs AI replies as background jobs)
+#   worker    Laravel queue worker (realtime events, timers)
+#   agent-worker  Laravel queue worker for the assistant's turns (phase 3)
 #   frontend  Nuxt pages on http://acme.localhost:3000 and http://orbit.localhost:3000
 #
 # Secrets live only in the root .env (created by scripts/setup-env, never committed).
@@ -99,8 +100,16 @@ services:
   worker:
     <<: *backend-common
     # "broadcasts" first: realtime events never wait behind slower jobs.
-    # (Phase 3 adds separate worker capacity for AI replies.)
     command: ["php", "artisan", "queue:work", "--queue=broadcasts,default", "--sleep=1", "--tries=3", "--timeout=30"]
+    restart: unless-stopped
+
+  agent-worker:
+    <<: *backend-common
+    # Phase 3: the assistant's turns on their own queue and worker, so a turn
+    # never waits behind realtime events (and vice versa). See config/queue.php
+    # "redis-agent". --tries is high because a turn that finds another turn
+    # still running in the same chat waits 1 s and tries again.
+    command: ["php", "artisan", "queue:work", "redis-agent", "--queue=agent", "--sleep=1", "--tries=30", "--timeout=60"]
     restart: unless-stopped
 
   frontend:

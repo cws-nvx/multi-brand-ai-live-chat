@@ -25,6 +25,15 @@ class Message extends Model
 
     public const FROM_AI = 'ai';
 
+    /** Message kinds (database CHECK): normal text, holding line, reassurance while waiting, fixed reply. */
+    public const KIND_TEXT = 'text';
+
+    public const KIND_HOLDING = 'holding';
+
+    public const KIND_REASSURANCE = 'reassurance';
+
+    public const KIND_FIXED = 'fixed_reply';
+
     protected static function booted(): void
     {
         static::updating(fn () => throw new LogicException('Messages are append-only and cannot be edited.'));

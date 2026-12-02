@@ -3,11 +3,15 @@
  * Staff inbox (/staff on each brand address). English only (P2-11).
  * Shows the full truth: who wrote each message (player, AI, which staff),
  * status and timeline. Replies are shown to the player as the persona.
- * Alerts (P2-13): sound + browser notification + tab counter when a player
- * writes; queue cards turn amber at 2 min and red at 5 min of waiting
- * (internal only - the player never sees these timings).
+ * Alerts (P2-13): sound + browser notification + tab counter when a chat
+ * comes to staff or a waiting player writes; queue cards turn amber at 2 min
+ * and red at 5 min of waiting (internal only - the player never sees these).
+ * Phase 3: two lists (waiting for staff / handled by the persona), the
+ * two-line summary and flags, the reply hint after "asked for a person",
+ * the turn record, and the automatic-answers on/off switch (logged).
  */
 import type { StaffConversation, StaffMessage } from '../composables/useStaffChat'
+import type { StaffTab } from '../utils/staff'
 
 type Me = { id: number; tenant_id: string; role: 'player' | 'staff'; name: string }
 type Brand = { id: string; name: string; primary_color: string }
@@ -35,10 +39,31 @@ const redAlerted = new Set<number>()
 const chatRef = shallowRef<ReturnType<typeof useStaffChat> | null>(null)
 const realtimeState = computed(() => realtime?.state.value ?? 'off')
 
-const waitingCount = computed(() => (chatRef.value?.queue.value ?? []).filter((c) => c.waiting_since).length)
+const tab = ref<StaffTab>('waiting')
+const lists = computed(() => splitQueue(chatRef.value?.queue.value ?? []))
+const shownQueue = computed(() => lists.value[tab.value])
+const personaName = computed(() => chatRef.value?.aiSetting.value?.persona_name ?? 'the assistant')
+const aiOn = computed(() => chatRef.value?.aiSetting.value?.enabled ?? true)
+
+const waitingCount = computed(() => waitingForStaff(chatRef.value?.queue.value ?? []).length)
 watch(waitingCount, (n) => {
   document.title = `${n > 0 ? `(${n}) ` : ''}Staff inbox · ${brand.value?.name ?? ''}`
 })
+
+async function toggleAi() {
+  if (!chatRef.value) return
+  const next = !aiOn.value
+  const reason = window.prompt(
+    next ? 'Switch automatic answers ON. Reason (saved in the log):' : `Switch automatic answers OFF - every new chat will come straight to staff. Reason (saved in the log):`,
+    '',
+  )
+  if (reason === null) return
+  await chatRef.value.setAi(next, reason.trim() || null)
+}
+
+function moneyUsd(v: number | null | undefined): string {
+  return v === null || v === undefined ? '-' : `US$${v.toFixed(4)}`
+}
 
 function beep() {
   if (!audio) return
@@ -66,18 +91,20 @@ async function enableAlerts() {
   beep()
 }
 
-function alert(c: StaffConversation, reason: 'new' | 'message') {
+function alert(c: StaffConversation, reason: 'new' | 'message' | 'handoff') {
   if (!alertsOn.value) return
   beep()
-  notify(reason === 'new' ? `New chat: ${c.player.name}` : `${c.player.name} wrote again`, c.last_message?.preview ?? '')
+  if (reason === 'handoff') notify(`For staff: ${c.player.name}`, c.handoff_reason_label ?? c.last_message?.preview ?? '')
+  else notify(reason === 'new' ? `New chat: ${c.player.name}` : `${c.player.name} wrote again`, c.last_message?.preview ?? '')
 }
 
+/** Waiting colours only for players waiting for staff (not the assistant's chats). */
 function levelOf(c: StaffConversation) {
-  return waitingLevel(waitingMinutes(c.waiting_since, now.value))
+  return c.status === 'handed_off' ? waitingLevel(waitingMinutes(c.waiting_since, now.value)) : 'none'
 }
 
 function tickRedAlerts() {
-  for (const c of chatRef.value?.queue.value ?? []) {
+  for (const c of waitingForStaff(chatRef.value?.queue.value ?? [])) {
     if (levelOf(c) === 'red' && !redAlerted.has(c.id)) {
       redAlerted.add(c.id)
       if (alertsOn.value) {
@@ -136,6 +163,7 @@ onMounted(async () => {
     chatRef.value = chat
     chat.onAlert.value = alert
     await chat.loadQueue()
+    await chat.loadAiSetting().catch(() => {})
     const handlers = chat.realtimeHandlers
     realtime = nuxtApp.runWithContext(() => useRealtime({ brandId, role: 'staff', channel: `tenant-${brandId}-staff`, on: handlers, onSync: () => chat?.sync() }))
     watch(realtime.state, (s) => {
@@ -198,12 +226,7 @@ function waitLabel(c: StaffConversation): string {
   return m < 1 ? 'waiting <1 min' : `waiting ${m} min`
 }
 
-const timelineLabel: Record<string, string> = {
-  created: 'Chat started',
-  taken_over: 'Taken over',
-  closed: 'Closed',
-  auto_closed: 'Auto-closed (player silent)',
-}
+const timelineLabel = TIMELINE_LABELS
 </script>
 
 <template>
@@ -232,18 +255,34 @@ const timelineLabel: Record<string, string> = {
           </p>
         </div>
         <div class="top-actions">
+          <span class="ai-switch" :class="aiOn ? 'on' : 'off'">
+            Automatic answers: <strong>{{ aiOn ? 'ON' : 'OFF' }}</strong>
+            <button class="btn small-btn" type="button" @click="toggleAi">{{ aiOn ? 'Switch off' : 'Switch on' }}</button>
+          </span>
           <button v-if="!alertsOn" class="btn" type="button" @click="enableAlerts">Enable sound and notifications</button>
           <span v-else class="muted small">Alerts on</span>
           <button class="btn" type="button" @click="staffLogout">Log out</button>
         </div>
       </header>
+      <p v-if="chatRef.aiError.value" class="error small banner" role="alert">{{ chatRef.aiError.value }}</p>
+      <p v-if="!aiOn" class="banner off-banner small">Automatic answers are switched off: every new chat comes straight to staff, with no automatic message.</p>
 
       <div class="layout" :class="{ open: chatRef.detail.value }">
         <!-- Queue -->
         <aside class="queue" aria-label="Open chats">
-          <p v-if="chatRef.queue.value.length === 0" class="muted small pad">No open chats.</p>
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" :aria-selected="tab === 'waiting'" :class="{ active: tab === 'waiting' }" @click="tab = 'waiting'">
+              Waiting for staff ({{ lists.waiting.length }})
+            </button>
+            <button type="button" role="tab" :aria-selected="tab === 'assistant'" :class="{ active: tab === 'assistant' }" @click="tab = 'assistant'">
+              Handled by {{ personaName }} ({{ lists.assistant.length }})
+            </button>
+          </div>
+          <p v-if="shownQueue.length === 0" class="muted small pad">
+            {{ tab === 'waiting' ? 'Nobody is waiting for staff.' : `${personaName} is not handling any chats right now.` }}
+          </p>
           <button
-            v-for="c in chatRef.queue.value"
+            v-for="c in shownQueue"
             :key="c.id"
             type="button"
             class="item"
@@ -252,12 +291,18 @@ const timelineLabel: Record<string, string> = {
           >
             <span class="row1">
               <strong>{{ c.player.name }}</strong>
+              <span v-if="c.priority >= 2" class="prio urgent">urgent</span>
+              <span v-else-if="c.priority === 1" class="prio high">high</span>
               <span v-if="c.unread_count > 0" class="badge">{{ c.unread_count }}</span>
             </span>
+            <span v-if="c.status === 'handed_off' && c.handoff_reason_label" class="reason">{{ c.handoff_reason_label }}</span>
             <span class="preview">{{ c.last_message?.preview }}</span>
+            <span v-if="c.flags?.length" class="flags">
+              <span v-for="f in c.flags" :key="f" class="flag">{{ flagLabel(f) }}</span>
+            </span>
             <span class="row3">
-              <span>{{ c.status === 'handed_off' ? `Staff: ${c.assigned_staff?.name ?? '-'}` : c.status }}</span>
-              <span v-if="c.waiting_since" class="wait">{{ waitLabel(c) }}</span>
+              <span>{{ c.status === 'handed_off' ? `Staff: ${c.assigned_staff?.name ?? 'not yet'}` : `${personaName} answering` }}</span>
+              <span v-if="c.status === 'handed_off' && c.waiting_since" class="wait">{{ waitLabel(c) }}</span>
               <span v-if="chatRef.playerTyping.value[c.id]" class="typing">typing…</span>
             </span>
           </button>
@@ -279,7 +324,30 @@ const timelineLabel: Record<string, string> = {
             <button v-if="chatRef.detail.value.conversation.status !== 'closed'" class="btn danger" type="button" @click="closeChat">Close chat</button>
           </div>
 
+          <div v-if="summaryLines(chatRef.detail.value.conversation.handoff_summary).length || chatRef.detail.value.conversation.flags?.length" class="summary">
+            <p v-for="(line, i) in summaryLines(chatRef.detail.value.conversation.handoff_summary)" :key="i" :class="{ strong: i === 0 }">{{ line }}</p>
+            <p v-if="chatRef.detail.value.conversation.flags?.length" class="flags">
+              <span v-for="f in chatRef.detail.value.conversation.flags" :key="f" class="flag">{{ flagLabel(f) }}</span>
+            </p>
+          </div>
+
           <div v-if="showHistory" class="history">
+            <h3>How {{ chatRef.detail.value.persona.name }} handled each turn</h3>
+            <p v-if="!chatRef.detail.value.turns?.length" class="muted small">No automatic turns in this chat.</p>
+            <table v-else class="turns">
+              <thead><tr><th>Time</th><th>Handled as</th><th>Why</th><th>Tools</th><th>Reply check</th><th>Time taken</th><th>Cost</th></tr></thead>
+              <tbody>
+                <tr v-for="t in chatRef.detail.value.turns" :key="t.id">
+                  <td>{{ timeOf(t.created_at) }}</td>
+                  <td>{{ routeLabel(t.route) }}</td>
+                  <td>{{ t.reason_label ?? t.reason ?? '' }}</td>
+                  <td>{{ t.tools.join(', ') || '-' }}</td>
+                  <td :class="{ error: t.guard_blocked }">{{ t.guard_blocked ? `blocked: ${t.guard_problems.join('; ')}` : 'ok' }}</td>
+                  <td>{{ t.duration_ms }} ms</td>
+                  <td>{{ moneyUsd(t.cost_usd) }}</td>
+                </tr>
+              </tbody>
+            </table>
             <h3>Timeline</h3>
             <ul>
               <li v-for="e in chatRef.detail.value.timeline" :key="e.id">
@@ -314,6 +382,12 @@ const timelineLabel: Record<string, string> = {
             <p class="hint">
               Writing as <strong>{{ chatRef.detail.value.persona.name }}</strong> - the player sees this name.
               Tone: {{ chatRef.detail.value.persona.tone }}
+            </p>
+            <p v-if="replyHint(chatRef.detail.value.conversation.flags, brand?.name ?? '')" class="hint person-hint">
+              {{ replyHint(chatRef.detail.value.conversation.flags, brand?.name ?? '') }}
+            </p>
+            <p v-if="chatRef.detail.value.conversation.status !== 'handed_off'" class="hint">
+              {{ chatRef.detail.value.persona.name }} is answering this chat. Replying takes it over: you keep it until you close it.
             </p>
             <p v-if="chatRef.sendError.value" class="error small" role="alert">{{ chatRef.sendError.value }}</p>
             <div class="reply-row">
@@ -389,6 +463,28 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: v
 .reply-row { display: flex; gap: 8px; align-items: flex-end; }
 textarea { flex: 1; font: inherit; resize: none; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); }
 .closed-note { text-align: center; }
+.ai-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--border); }
+.ai-switch.on strong { color: #2fa36b; }
+.ai-switch.off { background: #fff6f6; border-color: #e3b4b4; }
+.ai-switch.off strong { color: #a12626; }
+.small-btn { padding: 4px 8px; font-size: 12px; }
+.banner { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; }
+.off-banner { background: #fff6f6; border: 1px solid #e3b4b4; color: #a12626; }
+.tabs { display: flex; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--card); z-index: 1; }
+.tabs button { flex: 1; font: inherit; font-size: 13px; padding: 10px 8px; border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer; color: var(--muted); }
+.tabs button.active { color: inherit; font-weight: 600; border-bottom-color: var(--brand); }
+.reason { font-size: 12px; font-weight: 600; }
+.prio { font-size: 11px; border-radius: 6px; padding: 0 6px; margin-left: auto; }
+.prio.urgent { background: #d64545; color: #fff; }
+.prio.high { background: #e0a100; color: #fff; }
+.flags { display: flex; gap: 4px; flex-wrap: wrap; margin: 0; }
+.flag { font-size: 11px; background: #eef1f6; border: 1px solid #d5dbe6; border-radius: 6px; padding: 0 6px; }
+.summary { background: #f8f9fb; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.summary p { margin: 0 0 2px; }
+.summary .strong { font-weight: 600; }
+.person-hint { background: #eef7ff; border-color: #bcd9f5; }
+.turns { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
+.turns th, .turns td { text-align: left; border-bottom: 1px solid var(--border); padding: 3px 6px; vertical-align: top; }
 @media (max-width: 860px) {
   .layout { grid-template-columns: 1fr; }
   .layout.open .queue { display: none; }

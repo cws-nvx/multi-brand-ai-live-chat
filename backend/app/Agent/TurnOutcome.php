@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Agent;
+
+use App\Models\AiTurn;
+
+/**
+ * What the pipeline decided for one turn. TurnRunner turns it into messages,
+ * a status change, staff flags and the turn record.
+ */
+final class TurnOutcome
+{
+    public string $route = AiTurn::ROUTE_NO_REPLY;
+
+    public ?string $reason = null;
+
+    /** @var list<array{kind: string, text: string}> */
+    public array $replies = [];
+
+    public bool $handoff = false;
+
+    public int $priority = 0;
+
+    /** @var list<string> */
+    public array $flags = [];
+
+    public int $abuseIncrement = 0;
+
+    public int $injectionIncrement = 0;
+
+    public bool $guardBlocked = false;
+
+    /** @var list<string> */
+    public array $guardProblems = [];
+
+    /** @var list<string> */
+    public array $tools = [];
+
+    public ?string $model = null;
+
+    public int $tokensIn = 0;
+
+    public int $tokensOut = 0;
+
+    public float $costUsd = 0.0;
+
+    public function __construct(public string $language)
+    {
+    }
+
+    public function flag(string $flag): void
+    {
+        if (! in_array($flag, $this->flags, true)) {
+            $this->flags[] = $flag;
+        }
+    }
+}

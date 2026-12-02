@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\Chat\PlayerChatController;
 use App\Http\Controllers\Api\Chat\PusherAuthController;
 use App\Http\Controllers\Api\DemoLoginController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\Staff\AiSettingController;
 use App\Http\Controllers\Api\Staff\StaffConversationController;
 use App\Http\Middleware\DemoOnly;
 use Illuminate\Support\Facades\Route;
@@ -45,5 +46,11 @@ Route::middleware(['auth:sanctum', 'tenant.user'])->group(function () {
         Route::post('/{conversation}/read', [StaffConversationController::class, 'read'])->whereNumber('conversation');
         Route::post('/{conversation}/typing', [StaffConversationController::class, 'typing'])->whereNumber('conversation')->middleware('throttle:chat-typing');
         Route::post('/{conversation}/close', [StaffConversationController::class, 'close'])->whereNumber('conversation');
+    });
+
+    // P3-08: the brand's automatic answers on/off (staff only, every change logged).
+    Route::middleware('role:staff')->prefix('staff/ai-setting')->group(function () {
+        Route::get('/', [AiSettingController::class, 'show']);
+        Route::post('/', [AiSettingController::class, 'update'])->middleware('throttle:20,1');
     });
 });

@@ -54,6 +54,8 @@
         <server name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="AGENT_QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="AGENT_QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <server name="SESSION_DRIVER" value="array" force="true"/>
         <env name="DEEPSEEK_API_KEY" value="" force="true"/>

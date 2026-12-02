@@ -28,6 +28,18 @@ class ConversationEvent extends Model
 
     public const AUTO_CLOSED = 'auto_closed';
 
+    /** Phase 3: the chat went to staff (data: reason, priority). */
+    public const HANDOFF = 'handoff';
+
+    /** Phase 3: priority raised while waiting for staff (data: reason, priority). */
+    public const PRIORITY_RAISED = 'priority_raised';
+
+    /** Phase 3: a password / one-time code / card number was hidden before saving (data: message_id, kinds). */
+    public const SECRET_HIDDEN = 'secret_hidden';
+
+    /** Phase 3: an automatic answer was dropped because staff replied first (P3-01). */
+    public const AI_REPLY_DROPPED = 'ai_reply_dropped';
+
     protected function casts(): array
     {
         return ['data' => 'array'];

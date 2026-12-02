@@ -16,7 +16,9 @@ export interface StaffConversation {
   player: { id: number; name: string; preferred_language: string | null }
   assigned_staff: { id: number; name: string } | null
   handoff_reason: string | null
+  handoff_reason_label?: string | null
   handoff_summary: string | null
+  flags?: string[]
   waiting_since: string | null
   last_message_at: string | null
   last_message: { id: number; sender_type: string; preview: string } | null
@@ -32,6 +34,38 @@ export interface StaffDetail {
   timeline: { id: number; type: string; actor_type: string; actor_name: string | null; created_at: string }[]
   earlier_conversations: { id: number; status: string; created_at: string; closed_at: string | null }[]
   persona: { name: string | null; tone: string | null }
+  ai_enabled?: boolean
+  turns?: StaffTurn[]
+}
+
+/** How the assistant handled one turn (R2-09) - staff only. */
+export interface StaffTurn {
+  id: number
+  first_message_id: number
+  last_message_id: number
+  language: string
+  route: string
+  reason: string | null
+  reason_label: string | null
+  tools: string[]
+  guard_blocked: boolean
+  guard_problems: string[]
+  handed_off: boolean
+  model: string | null
+  tokens_in: number
+  tokens_out: number
+  cost_usd: number
+  duration_ms: number
+  created_at: string
+}
+
+/** The brand's automatic-answers switch (P3-08). */
+export interface AiSetting {
+  enabled: boolean
+  persona_name: string
+  spent_usd: number
+  cap_usd: number | null
+  changes: { id: number; enabled: boolean; actor_type: string; actor_name: string | null; reason: string | null; created_at: string }[]
 }
 
 function newClientId(): string {
@@ -53,7 +87,25 @@ export function useStaffChat(brandId: string, me: { id: number; name: string }) 
   const sendError = ref<string | null>(null)
   const typingTimers: Record<number, ReturnType<typeof setTimeout>> = {}
   let lastTypingSent = 0
-  const onAlert = ref<((c: StaffConversation, reason: 'new' | 'message') => void) | null>(null)
+  const onAlert = ref<((c: StaffConversation, reason: 'new' | 'message' | 'handoff') => void) | null>(null)
+  const aiSetting = ref<AiSetting | null>(null)
+  const aiError = ref<string | null>(null)
+
+  async function loadAiSetting() {
+    aiSetting.value = await api<AiSetting>('/api/staff/ai-setting')
+  }
+
+  /** Switch automatic answers on/off; the server logs who and why. */
+  async function setAi(enabled: boolean, reason: string | null) {
+    aiError.value = null
+    try {
+      aiSetting.value = await api<AiSetting>('/api/staff/ai-setting', { method: 'POST', body: { enabled, reason } })
+    } catch (e) {
+      const data = (e as { data?: { message?: string } & Partial<AiSetting> })?.data
+      aiError.value = data?.message ?? 'Could not change the setting. Please try again.'
+      if (data && typeof data.enabled === 'boolean') aiSetting.value = data as AiSetting
+    }
+  }
 
   function upsertQueue(c: StaffConversation) {
     const list = queue.value.filter((x) => x.id !== c.id)
@@ -157,7 +209,19 @@ export function useStaffChat(brandId: string, me: { id: number; name: string }) 
       upsertQueue(c)
       if (detail.value && detail.value.conversation.id === c.id) detail.value.conversation = { ...detail.value.conversation, ...c }
       const playerWroteSomethingNew = c.last_message?.sender_type === 'user' && c.last_message.id !== before?.last_message?.id
-      if (c.status !== 'closed' && playerWroteSomethingNew) onAlert.value?.(c, before ? 'message' : 'new')
+      // Alert only when a player who is ALREADY with staff writes again. A
+      // chat that just came to staff alerts through 'ai.handoff.triggered';
+      // the assistant's own chats never beep.
+      if (c.status === 'handed_off' && before?.status === 'handed_off' && playerWroteSomethingNew) onAlert.value?.(c, 'message')
+    },
+    'ai.handoff.triggered': async (h: { conversation_id: number }) => {
+      let c = queue.value.find((x) => x.id === h.conversation_id)
+      if (!c) {
+        await loadQueue().catch(() => {})
+        c = queue.value.find((x) => x.id === h.conversation_id)
+      }
+      if (c) onAlert.value?.(c, 'handoff')
+      if (detail.value?.conversation.id === h.conversation_id) sync()
     },
     'message.read': (d: { conversation_id: number; reader: string; last_read_message_id: number }) => {
       if (d.reader !== 'user') return
@@ -177,5 +241,5 @@ export function useStaffChat(brandId: string, me: { id: number; name: string }) 
     },
   }
 
-  return { queue, selectedId, detail, playerTyping, sendError, onAlert, loadQueue, open, send, close, typing, sync, markRead, realtimeHandlers }
+  return { queue, selectedId, detail, playerTyping, sendError, onAlert, aiSetting, aiError, loadAiSetting, setAi, loadQueue, open, send, close, typing, sync, markRead, realtimeHandlers }
 }

@@ -78,6 +78,21 @@ return [
             'after_commit' => true,
         ],
 
+        // Project (phase 3): the assistant's turns run on their own queue and
+        // worker ("agent-worker" in docker-compose.yml). A turn is a DELAYED
+        // job (the ~2 s turn collector), and a waiting worker only notices a
+        // delayed job that became due when its wait ends - so this connection
+        // waits at most 1 s. Realtime events keep their own worker and stay
+        // instant; neither ever waits behind the other.
+        'redis-agent' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'agent',
+            'retry_after' => 90,
+            'block_for' => 1,
+            'after_commit' => true,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

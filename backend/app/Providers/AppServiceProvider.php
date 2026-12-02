@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Agent\Model\ModelClient;
+use App\Agent\Model\UnavailableModel;
 use App\Models\PersonalAccessToken;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -22,6 +24,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // One "current brand" for the whole app instance.
         $this->app->singleton(TenantContext::class);
+
+        // Phase 3 (P3-09): no real model yet - every turn that would need one
+        // goes quietly to staff. Phase 4 binds the DeepSeek client here.
+        $this->app->bind(ModelClient::class, UnavailableModel::class);
     }
 
     public function boot(): void

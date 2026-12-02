@@ -4,6 +4,7 @@
 | Player chat API (brief Part G; decisions P2-02, P2-03, P2-05, P2-06, P2-07, P2-12).
 */
 
+use App\Agent\Jobs\ProcessTurn;
 use App\Chat\ChatBroadcast;
 use App\Chat\Jobs\AutoCloseIfIdle;
 use App\Models\Conversation;
@@ -17,7 +18,8 @@ use Illuminate\Support\Str;
 beforeEach(function () {
     $this->seed(DatabaseSeeder::class);
     Event::fake([ChatBroadcast::class]);
-    Bus::fake([AutoCloseIfIdle::class]);
+    // These tests check the chat layer alone; the agent has its own tests (tests/Feature/Agent).
+    Bus::fake([AutoCloseIfIdle::class, ProcessTurn::class]);
     $this->ahmad = seededUser('ahmad@acme.test');
 });
 
