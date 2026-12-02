@@ -3,8 +3,8 @@
 One app, two brands (ACME and ORBIT). Players chat in English, Malay or Chinese
 with each brand's persona; unsafe or unsure questions go quietly to staff.
 
-> **Status:** phase 0 (foundations) — the stack runs and both test suites pass.
-> Brand data, chat, realtime and the AI agent arrive in phases 1–5.
+> **Status:** phase 1 (brands & data) — two separated brands with demo data,
+> one-click demo login and brand pages. Chat, realtime and the AI agent arrive in phases 2–5.
 
 ## Requirements
 - Docker Desktop (running)
@@ -14,9 +14,11 @@ with each brand's persona; unsafe or unsure questions go quietly to staff.
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup-env.ps1
 docker compose up -d --build
-docker compose exec backend php artisan migrate
+docker compose exec backend php artisan migrate --seed
 ```
 macOS / Linux: use `sh scripts/setup-env.sh` for the first step.
+The first `up` also installs PHP and Node packages inside Docker (a few minutes once).
+Demo data: 2 brands × 5 players + 2 staff — see `docs/seed-data.md`.
 
 Then open:
 - ACME player page: http://acme.localhost:3000

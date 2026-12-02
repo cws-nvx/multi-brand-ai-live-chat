@@ -2,23 +2,77 @@
 
 namespace App\Providers;
 
+use App\Models\PersonalAccessToken;
+use App\Tenancy\TenantContext;
+use Illuminate\Database\Events\ConnectionEstablished;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        // One "current brand" for the whole app instance.
+        $this->app->singleton(TenantContext::class);
+    }
+
+    public function boot(): void
+    {
+        // Login tokens are brand-scoped (see App\Models\PersonalAccessToken).
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
+        $this->keepDatabaseBrandSettingAfterReconnect();
+        $this->isolateQueueJobs();
     }
 
     /**
-     * Bootstrap any application services.
+     * If the database connection is (re)opened, copy the current brand into
+     * the new session too. Without this, a reconnect would show no rows
+     * (safe, but confusing); with it, behaviour stays consistent.
      */
-    public function boot(): void
+    private function keepDatabaseBrandSettingAfterReconnect(): void
     {
-        //
+        Event::listen(ConnectionEstablished::class, function (ConnectionEstablished $event): void {
+            $context = $this->app->make(TenantContext::class);
+
+            if ($context->id() !== null) {
+                $context->applyToDatabase($event->connection);
+            }
+        });
+    }
+
+    /**
+     * Every queue job starts with NO brand, and whatever was set before the
+     * job is restored after it. A job that forgets to set its brand therefore
+     * sees no data instead of the previous job's brand. (In tests jobs run
+     * inside the request, which is why the previous value is restored.)
+     */
+    private function isolateQueueJobs(): void
+    {
+        $stack = [];
+
+        Event::listen(JobProcessing::class, function () use (&$stack): void {
+            $context = $this->app->make(TenantContext::class);
+            $stack[] = $context->id();
+            $context->clear();
+        });
+
+        $restore = function () use (&$stack): void {
+            if ($stack === []) {
+                return;
+            }
+            $previous = array_pop($stack);
+            $context = $this->app->make(TenantContext::class);
+            $previous === null ? $context->clear() : $context->set($previous);
+        };
+
+        Event::listen(JobProcessed::class, $restore);
+        Event::listen(JobFailed::class, $restore);
+        Event::listen(JobExceptionOccurred::class, $restore);
     }
 }

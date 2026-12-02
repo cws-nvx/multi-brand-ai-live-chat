@@ -16,8 +16,11 @@ $db  = 'novax-chat-tmp-pg'
 
 try {
     docker network create $net | Out-Null
+    # Same setup as docker-compose.yml: superuser "postgres" for init only,
+    # app role "chat" (not a superuser) owns the databases.
     docker run -d --name $db --network $net `
-        -e POSTGRES_DB=chat -e POSTGRES_USER=chat -e POSTGRES_PASSWORD=throwaway-test-only `
+        -e POSTGRES_USER=postgres -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD=throwaway-test-only `
+        -e APP_DB_USER=chat -e APP_DB_PASSWORD=throwaway-test-only -e APP_DB_NAME=chat `
         -v "${root}/docker/postgres/init:/docker-entrypoint-initdb.d:ro" `
         postgres:16-alpine | Out-Null
 
@@ -39,7 +42,9 @@ try {
     $code = $LASTEXITCODE
 }
 finally {
-    docker rm -f $db 2>$null | Out-Null
+    # -v also removes the container's own data volume (otherwise each run
+    # would leave an unnamed volume behind).
+    docker rm -f -v $db 2>$null | Out-Null
     docker network rm $net 2>$null | Out-Null
     Write-Host 'Temporary database and network removed.'
 }

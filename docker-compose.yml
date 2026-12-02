@@ -3,6 +3,8 @@
 # Services
 #   postgres  database (PostgreSQL 16)          — private, not published to the PC
 #   redis     queue, locks, cache (Redis 7)      — private, not published to the PC
+#   composer  one-off: installs PHP packages, then exits (runs on every "up";
+#             a no-op when nothing changed)
 #   backend   Laravel API on http://localhost:8000
 #   worker    Laravel queue worker (runs AI replies as background jobs)
 #   frontend  Nuxt pages on http://acme.localhost:3000 and http://orbit.localhost:3000
@@ -16,14 +18,22 @@
 
 name: novax-chat
 
+# PHP packages (vendor/) live in a Docker volume, not in the Windows folder:
+#  - a fresh clone has no vendor/ (it is not in git); the composer service
+#    installs it on first start, so the README commands work as written;
+#  - Linux storage is much faster than the Windows folder for these thousands
+#    of files (measured).
+x-backend-volumes: &backend-volumes
+  - ./backend:/var/www/backend
+  - backend_vendor:/var/www/backend/vendor
+
 x-backend-common: &backend-common
   build:
     context: ./docker/backend
     dockerfile: Dockerfile
   image: novax-chat-backend:dev
   working_dir: /var/www/backend
-  volumes:
-    - ./backend:/var/www/backend
+  volumes: *backend-volumes
   env_file:
     - path: .env
       required: true
@@ -32,19 +42,37 @@ x-backend-common: &backend-common
       condition: service_healthy
     redis:
       condition: service_healthy
+    composer:
+      condition: service_completed_successfully
 
 services:
+  composer:
+    build:
+      context: ./docker/backend
+      dockerfile: Dockerfile
+    image: novax-chat-backend:dev
+    working_dir: /var/www/backend
+    volumes: *backend-volumes
+    command: ["composer", "install", "--no-interaction", "--prefer-dist", "--no-progress"]
+    restart: "no"
+
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${DB_DATABASE:-chat}
-      POSTGRES_USER: ${DB_USERNAME:-chat}
+      # Superuser: used only by the init script; its password is replaced with a
+      # random one on first start (see docker/postgres/init). The app never uses it.
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (run scripts/setup-env first)}
+      # The app's own role (not a superuser, so Row-Level Security applies to it).
+      APP_DB_USER: ${DB_USERNAME:-chat}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (run scripts/setup-env first)}
+      APP_DB_NAME: ${DB_DATABASE:-chat}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${APP_DB_USER} -d $${APP_DB_NAME}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -60,7 +88,9 @@ services:
 
   backend:
     <<: *backend-common
-    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+    # --no-reload is required for PHP_CLI_SERVER_WORKERS to take effect;
+    # without it Laravel starts ONE worker and requests queue up.
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
     environment:
       PHP_CLI_SERVER_WORKERS: "4"
     ports:
@@ -89,5 +119,6 @@ services:
 
 volumes:
   pgdata:
+  backend_vendor:
   frontend_node_modules:
     name: novax-chat_frontend_node_modules

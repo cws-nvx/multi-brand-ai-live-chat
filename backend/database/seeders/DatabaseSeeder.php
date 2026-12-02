@@ -2,24 +2,19 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Entry point for: php artisan db:seed  /  php artisan migrate:fresh --seed
+ *
+ * NOTE: Laravel's template used the "WithoutModelEvents" trait here. It is
+ * deliberately NOT used: it switches off model events, which would silently
+ * disable the brand checks that run when a row is created (BelongsToTenant).
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $this->call(BrandSeeder::class);
     }
 }
