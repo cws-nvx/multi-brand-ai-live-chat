@@ -1,12 +1,14 @@
+import type { Role } from '../utils/session'
+
 /**
- * Calls the backend API for one brand.
- * Every request carries the brand (X-Tenant) and, if logged in, the token.
+ * Calls the backend API for one brand, as a player or as staff.
+ * Every request carries the brand (X-Tenant) and, if logged in, that role's token.
  */
-export function useApi(brandId: string) {
+export function useApi(brandId: string, role: Role = 'player') {
   const config = useRuntimeConfig()
 
   return function api<T>(path: string, options: { method?: 'GET' | 'POST'; body?: Record<string, unknown> } = {}) {
-    const token = getToken(brandId)
+    const token = getToken(brandId, role)
 
     return $fetch<T>(path, {
       baseURL: config.public.apiBase as string,

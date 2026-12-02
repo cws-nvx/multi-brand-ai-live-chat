@@ -1,5 +1,7 @@
 <?php
 
+use App\Chat\Exceptions\ConversationClosed;
+use App\Http\Middleware\EnsureRole;
 use App\Tenancy\Http\EnsureUserBelongsToTenant;
 use App\Tenancy\Http\ResolveTenant;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -28,9 +30,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'tenant.user' => EnsureUserBelongsToTenant::class,
+            'role' => EnsureRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Expected situations answered with a clear status code - not errors.
+        $exceptions->dontReport([ConversationClosed::class]);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

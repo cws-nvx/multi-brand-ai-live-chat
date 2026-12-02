@@ -69,8 +69,13 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
-            'block_for' => null,
-            'after_commit' => false,
+            // Project: wait for new jobs instead of polling once a second, so
+            // realtime events go out within milliseconds, not up to 1 s later.
+            'block_for' => 5,
+            // Project: a job created inside a database transaction is only
+            // queued once the transaction is saved. A rolled-back message can
+            // therefore never be announced to the browser.
+            'after_commit' => true,
         ],
 
         'deferred' => [

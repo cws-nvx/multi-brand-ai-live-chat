@@ -9,26 +9,36 @@ afterEach(() => {
 
 describe('session token storage', () => {
   it('keeps a separate token per brand', () => {
-    setToken('acme', 'token-for-acme')
+    setToken('acme', 'player', 'token-for-acme')
 
     expect(getToken('acme')).toBe('token-for-acme')
     expect(getToken('orbit')).toBeNull()
   })
 
-  it('logging out of one brand leaves the other alone', () => {
-    setToken('acme', 'a')
-    setToken('orbit', 'o')
-    clearToken('acme')
+  it('keeps player and staff logins apart, so both tabs work in one browser', () => {
+    setToken('acme', 'player', 'p')
+    setToken('acme', 'staff', 's')
 
-    expect(getToken('acme')).toBeNull()
-    expect(getToken('orbit')).toBe('o')
+    expect(getToken('acme', 'player')).toBe('p')
+    expect(getToken('acme', 'staff')).toBe('s')
+  })
+
+  it('logging out of one brand or role leaves the others alone', () => {
+    setToken('acme', 'player', 'a')
+    setToken('acme', 'staff', 's')
+    setToken('orbit', 'player', 'o')
+    clearToken('acme', 'player')
+
+    expect(getToken('acme', 'player')).toBeNull()
+    expect(getToken('acme', 'staff')).toBe('s')
+    expect(getToken('orbit', 'player')).toBe('o')
   })
 
   it('does not crash when the browser switches storage off entirely', () => {
     // e.g. strict privacy settings: even touching window.localStorage throws
     vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('SecurityError') })
 
-    expect(() => setToken('acme', 'x')).not.toThrow()
+    expect(() => setToken('acme', 'player', 'x')).not.toThrow()
     expect(getToken('acme')).toBeNull()
     expect(() => clearToken('acme')).not.toThrow()
   })
@@ -40,7 +50,7 @@ describe('session token storage', () => {
     vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('blocked') })
     vi.spyOn(window.localStorage, 'removeItem').mockImplementation(() => { throw new Error('blocked') })
 
-    expect(() => setToken('acme', 'x')).not.toThrow()
+    expect(() => setToken('acme', 'player', 'x')).not.toThrow()
     expect(getToken('acme')).toBeNull()
     expect(() => clearToken('acme')).not.toThrow()
   })

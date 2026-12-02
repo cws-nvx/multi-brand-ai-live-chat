@@ -88,3 +88,23 @@ Writing rules for every player-visible text (enforced by tests, `app/Support/Con
 | change-contact-details · A | For your security, changes to your phone number or email are handled by our team. Just tell us what you would like to change. | Demi keselamatan anda, pertukaran nombor telefon atau e-mel diuruskan oleh pasukan kami. Beritahu sahaja apa yang anda mahu tukar. → *For your safety, changing of phone number or e-mail is managed by our team. Just tell what you want to change.* | 为了您的账户安全，更改手机号码或电子邮箱需由我们的团队处理。请告诉我们您想更改的内容。 → *For your account security, changing mobile number or email needs to be handled by our team. Please tell us the content you want to change.* |
 
 FAQ `keywords` (search hints such as "WD", "topup", "bank transfer", "没到账") are used only to **find** an entry; they are never shown to the player or to the AI.
+
+## 5. Player page labels (phase 2) — `frontend/app/utils/i18n.ts`
+
+| English | Malay → back-translation | Chinese → back-translation |
+|---|---|---|
+| Type a message… | Taip mesej… → *Type message…* | 输入消息… → *Input message…* |
+| Send | Hantar → *Send* | 发送 → *Send* |
+| Sending… | Menghantar… → *Sending…* | 发送中… → *Sending…* |
+| Not sent. Tap to try again. | Tidak dihantar. Tekan untuk cuba lagi. → *Not sent. Press to try again.* | 未发送，点击重试。 → *Not sent, click to retry.* |
+| New conversation | Perbualan baharu → *New conversation* | 新的对话 → *New conversation* |
+| Load earlier messages | Muat mesej terdahulu → *Load earlier messages* | 加载更早的消息 → *Load earlier messages* |
+| {name} is typing… | {name} sedang menaip… → *{name} is typing…* | {name} 正在输入… → *{name} is inputting…* |
+| Read / Sent | Dibaca / Dihantar → *Read / Sent* | 已读 / 已发送 → *Already read / Already sent* |
+| Connected / Reconnecting… | Bersambung / Menyambung semula… → *Connected / Connecting again…* | 已连接 / 正在重新连接… → *Connected / Reconnecting…* |
+| Live updates are off. The page refreshes regularly. | Kemas kini langsung tidak aktif. Halaman dikemas kini secara berkala. → *Live updates not active. Page is updated periodically.* | 实时更新未开启，页面会定期刷新。 → *Real-time updates not turned on, page will refresh periodically.* |
+| Log out | Log keluar → *Log out* | 退出登录 → *Exit login* |
+| Say hello! {name} is here to help. | Hai! {name} sedia membantu anda. → *Hi! {name} is ready to help you.* | 您好！{name} 很乐意为您服务。 → *Hello! {name} is very happy to serve you.* |
+| This message is too long. | Mesej ini terlalu panjang. → *This message is too long.* | 这条消息太长了。 → *This message is too long.* |
+| You are sending messages too fast. Please wait a moment. | Anda menghantar mesej terlalu cepat. Sila tunggu sebentar. → *You send messages too fast. Please wait a moment.* | 您发送消息太快了，请稍候。 → *You send messages too fast, please wait.* |
+| Could not load the chat. Please refresh the page. | Perbualan tidak dapat dimuatkan. Sila muat semula halaman. → *The conversation cannot be loaded. Please reload the page.* | 无法加载对话，请刷新页面。 → *Unable to load conversation, please refresh page.* |

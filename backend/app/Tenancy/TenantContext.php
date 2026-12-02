@@ -6,6 +6,7 @@ use App\Tenancy\Exceptions\TenantNotSet;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * "Which brand are we working for right now?" - one place, for the whole app.
@@ -68,10 +69,25 @@ final class TenantContext
         $this->set($tenantId);
 
         try {
-            return $callback();
-        } finally {
-            $previous === null ? $this->clear() : $this->set($previous);
+            $result = $callback();
+        } catch (Throwable $original) {
+            // Restore the previous brand, but never let a failure WHILE
+            // restoring (e.g. the database transaction is already aborted)
+            // hide the original error. The in-memory brand is always restored;
+            // the database setting is reverted by the transaction rollback.
+            $this->tenantId = $previous;
+            try {
+                $this->applyToDatabase();
+            } catch (Throwable) {
+                // intentionally ignored - $original is the error that matters
+            }
+
+            throw $original;
         }
+
+        $previous === null ? $this->clear() : $this->set($previous);
+
+        return $result;
     }
 
     /** Copy the current brand into the database session ('' = none). */

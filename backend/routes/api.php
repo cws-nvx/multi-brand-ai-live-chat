@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\BrandController;
+use App\Http\Controllers\Api\Chat\PlayerChatController;
+use App\Http\Controllers\Api\Chat\PusherAuthController;
 use App\Http\Controllers\Api\DemoLoginController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\Staff\StaffConversationController;
 use App\Http\Middleware\DemoOnly;
 use Illuminate\Support\Facades\Route;
 
@@ -19,7 +22,28 @@ Route::middleware([DemoOnly::class, 'throttle:30,1'])->prefix('demo')->group(fun
     Route::post('/login', [DemoLoginController::class, 'login']);
 });
 
-// The logged-in player or staff member.
 Route::middleware(['auth:sanctum', 'tenant.user'])->group(function () {
+    // The logged-in player or staff member.
     Route::get('/me', MeController::class);
+
+    // Realtime channel permission (players: own channel; staff: staff channel).
+    Route::post('/chat/pusher-auth', PusherAuthController::class)->middleware('throttle:60,1');
+
+    // Player chat (brief, Part G).
+    Route::middleware('role:player')->prefix('chat')->group(function () {
+        Route::get('/conversation', [PlayerChatController::class, 'conversation']);
+        Route::post('/messages', [PlayerChatController::class, 'send'])->middleware('throttle:chat-send');
+        Route::post('/read', [PlayerChatController::class, 'read']);
+        Route::post('/typing', [PlayerChatController::class, 'typing'])->middleware('throttle:chat-typing');
+    });
+
+    // Staff (brief, Part G + close from P2-03).
+    Route::middleware('role:staff')->prefix('staff/conversations')->group(function () {
+        Route::get('/', [StaffConversationController::class, 'index']);
+        Route::get('/{conversation}', [StaffConversationController::class, 'show'])->whereNumber('conversation');
+        Route::post('/{conversation}/messages', [StaffConversationController::class, 'reply'])->whereNumber('conversation');
+        Route::post('/{conversation}/read', [StaffConversationController::class, 'read'])->whereNumber('conversation');
+        Route::post('/{conversation}/typing', [StaffConversationController::class, 'typing'])->whereNumber('conversation')->middleware('throttle:chat-typing');
+        Route::post('/{conversation}/close', [StaffConversationController::class, 'close'])->whereNumber('conversation');
+    });
 });

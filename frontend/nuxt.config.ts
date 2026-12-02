@@ -14,6 +14,10 @@ export default defineNuxtConfig({
       // Overridden by NUXT_PUBLIC_API_BASE (docker-compose.yml). Public only:
       // never put secrets in runtimeConfig.public - it is sent to the browser.
       apiBase: 'http://localhost:8000',
+      // Pusher's PUBLIC key and cluster (safe for the browser by design).
+      // Empty = realtime off; the pages then refresh on a timer.
+      pusherKey: '',
+      pusherCluster: '',
     },
   },
 

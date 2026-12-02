@@ -47,6 +47,32 @@ function asBrand(string $tenantId, callable $callback): mixed
     return app(TenantContext::class)->run($tenantId, $callback);
 }
 
+/** A seeded user (from DatabaseSeeder) by email, e.g. "ahmad@acme.test". */
+function seededUser(string $email): User
+{
+    $brand = str_contains($email, '@orbit.') ? 'orbit' : 'acme';
+
+    return asBrand($brand, fn () => User::where('email', $email)->firstOrFail());
+}
+
+/** Log in as a user for the next request(s) and return the brand header. */
+function loginAs(User $user): array
+{
+    test()->actingAs($user, 'sanctum');
+
+    return ['X-Tenant' => $user->tenant_id, 'Accept' => 'application/json'];
+}
+
+/**
+ * Realtime events captured by Event::fake([ChatBroadcast::class]).
+ *
+ * @return \Illuminate\Support\Collection<int, \App\Chat\ChatBroadcast>
+ */
+function broadcasts(): \Illuminate\Support\Collection
+{
+    return \Illuminate\Support\Facades\Event::dispatched(\App\Chat\ChatBroadcast::class)->map(fn ($call) => $call[0])->values();
+}
+
 /** A player with a wallet and one deposit, inside the given brand. */
 function playerWithWallet(string $tenantId, string $email, int $balanceMinor): User
 {

@@ -4,7 +4,10 @@ namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
 use App\Tenancy\TenantContext;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Events\ConnectionEstablished;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
@@ -28,6 +31,17 @@ class AppServiceProvider extends ServiceProvider
 
         $this->keepDatabaseBrandSettingAfterReconnect();
         $this->isolateQueueJobs();
+        $this->rateLimits();
+    }
+
+    /** P2-12: per-user limits for chat messages and typing signals. */
+    private function rateLimits(): void
+    {
+        RateLimiter::for('chat-send', fn (Request $request) => Limit::perMinute((int) config('chat.player_messages_per_minute'))
+            ->by('chat-send:'.$request->user()?->tenant_id.':'.$request->user()?->id));
+
+        RateLimiter::for('chat-typing', fn (Request $request) => Limit::perMinute((int) config('chat.typing_signals_per_minute'))
+            ->by('chat-typing:'.$request->user()?->tenant_id.':'.$request->user()?->id));
     }
 
     /**
