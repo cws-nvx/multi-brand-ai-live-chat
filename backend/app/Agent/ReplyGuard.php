@@ -19,7 +19,9 @@ use App\Support\ContentRules;
  *     reply names one);
  *  4. shows another brand's name or currency;
  *  5. contains a link, e-mail address or phone number (the assistant must
- *     never invent a contact point - a common scam pattern).
+ *     never invent a contact point - a common scam pattern);
+ *  6. leaks the instructions: this turn's secret reference (canary), or 8+
+ *     words copied from the instruction file (P4-05 layer L6).
  */
 final class ReplyGuard
 {
@@ -92,7 +94,60 @@ final class ReplyGuard
             $problems[] = 'contains a phone number';
         }
 
+        // 6. Instruction leak (P4-05 L6): this turn's secret reference, or a
+        //    long word-for-word piece of the instructions.
+        $canary = $facts->canary();
+        if ($canary !== null && $canary !== '' && stripos($reply, $canary) !== false) {
+            $problems[] = 'reveals the instructions (reference)';
+        }
+        if (self::echoesInstructions($reply)) {
+            $problems[] = 'repeats the instructions word for word';
+        }
+
         return array_values(array_unique($problems));
+    }
+
+    /** @var array<string, true>|null 8-word pieces of the instructions */
+    private static ?array $instructionPieces = null;
+
+    private const PIECE_WORDS = 8;
+
+    /**
+     * True if the reply shares any 8 consecutive words with the instruction
+     * file. (A translated leak is not caught here - the canary and the other
+     * layers cover that; listed as an honest limit.)
+     */
+    public static function echoesInstructions(string $reply): bool
+    {
+        if (self::$instructionPieces === null) {
+            self::$instructionPieces = [];
+            $path = dirname(__DIR__, 2).'/resources/prompts/'.PromptBuilder::VERSION.'/system.md';
+            $text = is_file($path) ? (string) file_get_contents($path) : '';
+            $text = preg_replace(['/<!--.*?-->/s', '/\{[a-z_]+\}/'], ' ', $text) ?? $text;
+            foreach (self::pieces($text) as $piece) {
+                self::$instructionPieces[$piece] = true;
+            }
+        }
+
+        foreach (self::pieces($reply) as $piece) {
+            if (isset(self::$instructionPieces[$piece])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    private static function pieces(string $text): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $out = [];
+        for ($i = 0; $i + self::PIECE_WORDS <= count($words); $i++) {
+            $out[] = implode(' ', array_slice($words, $i, self::PIECE_WORDS));
+        }
+
+        return $out;
     }
 
     private function claimsCredit(string $reply): bool

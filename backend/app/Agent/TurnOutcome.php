@@ -44,6 +44,13 @@ final class TurnOutcome
 
     public float $costUsd = 0.0;
 
+    public ?string $promptVersion = null;
+
+    public bool $fallbackUsed = false;
+
+    /** @var list<string> P4-08 quality fixes: emoji_removed, wrong_language */
+    public array $quality = [];
+
     public function __construct(public string $language)
     {
     }

@@ -38,6 +38,8 @@ final class TurnContext
         public readonly string $currency,
         public readonly int $reassurancesSent,
         public readonly bool $staffReplied,
+        public readonly string $modelMain = 'deepseek-flash',
+        public readonly string $modelFallback = 'deepseek-v4-pro',
     ) {
     }
 
@@ -52,6 +54,6 @@ final class TurnContext
         return new self($this->mode, $this->conversation, $this->player, $texts, $this->secretHiddenInTurn,
             $this->history, $this->aiEnabled, $this->personaName, $this->personaTone, $this->brandName,
             $this->otherBrandNames, $this->style, $this->timezone, $this->currency, $this->reassurancesSent,
-            $this->staffReplied);
+            $this->staffReplied, $this->modelMain, $this->modelFallback);
     }
 }

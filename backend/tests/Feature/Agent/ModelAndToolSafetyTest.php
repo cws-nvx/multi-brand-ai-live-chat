@@ -151,20 +151,27 @@ it('sends the fixed out-of-scope line when the model says the question is off-to
     expect(aiReplies(seededUser('nurul@orbit.test')))->toBe(["Sorry, that's outside what I can help with here. I can help with your account, balance, deposits, withdrawals and promotions. If you'd like, someone from our team can help too — just let me know."]);
 });
 
-it('switches automatic answers off by itself at the spend cap, and logs it', function () {
+it('switches automatic answers off by itself at the spend cap - for EVERY brand (single cap, P4-07) - and logs it', function () {
     config(['agent.spend_cap_usd' => 0.001]);
-    $this->model->then(ScriptedModel::answer('Happy to help with that here.', 0.002));
+    // A model call that cost US$0.002 (the real client records this in the shared budget).
+    $this->model->then(function () {
+        app(\App\Agent\AiBudget::class)->settle(0.0, 0.002);
+
+        return ScriptedModel::answer('Happy to help with that here.', 0.002);
+    });
 
     playerSends($this->ahmad, 'can you help me with something');
 
     $switch = asBrand('acme', fn () => app(AiSwitch::class));
     $log = asBrand('acme', fn () => AiSettingChange::all());
+    $orbitLog = asBrand('orbit', fn () => AiSettingChange::all());
     expect(asBrand('acme', fn () => $switch->enabled()))->toBeFalse()
         ->and($log)->toHaveCount(1)
         ->and($log[0]->actor_type)->toBe('system')
         ->and($log[0]->reason)->toStartWith('Spend cap reached')
-        // ORBIT's spend is separate: still on.
-        ->and(asBrand('orbit', fn () => app(AiSwitch::class)->enabled()))->toBeTrue();
+        // One cap for everything: ORBIT is switched off too, with its own log entry.
+        ->and(asBrand('orbit', fn () => app(AiSwitch::class)->enabled()))->toBeFalse()
+        ->and($orbitLog)->toHaveCount(1);
 
     // Switching back on while still over the cap is refused.
     expect(fn () => asBrand('acme', fn () => app(AiSwitch::class)->set(true, seededUser('farah@acme.test'), 'try')))

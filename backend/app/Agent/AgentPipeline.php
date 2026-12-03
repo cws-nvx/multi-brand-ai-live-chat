@@ -30,8 +30,12 @@ final class AgentPipeline
     ) {
     }
 
+    /** When this turn started (monotonic seconds) - the 15 s budget counts from here. */
+    private float $startedAt = 0.0;
+
     public function run(TurnContext $ctx): TurnOutcome
     {
+        $this->startedAt = ModelRequest::now();
         $language = Language::detect($ctx->text(), $ctx->player->preferred_language);
         $out = new TurnOutcome($language);
         $ledger = new FactLedger;
@@ -270,10 +274,39 @@ final class AgentPipeline
 
     /* ─────────────────────────── the model ─────────────────────────── */
 
+    /**
+     * The model step (phase 4). At most ONE rewrite per turn (R2-04), and
+     * only if enough of the 15 s turn budget is left (P4-08).
+     *
+     * P4-08 two kinds of problems:
+     *  - safety (reply checker): rewrite if time allows, otherwise staff;
+     *  - quality, never to staff: emoji in the calm brand are removed by our
+     *    code; a reply in the wrong language gets the rewrite only if time
+     *    allows, otherwise it is sent as is. Both are recorded.
+     */
     private function askModel(TurnContext $ctx, TurnOutcome $out, FactLedger $ledger, ToolBox $tools): TurnOutcome
     {
-        $request = new ModelRequest($out->language, $ctx->personaName, $ctx->personaTone, $ctx->brandName,
-            $ctx->text(), $ctx->history, $tools);
+        $canary = PromptBuilder::canary();
+        $ledger->setCanary($canary);
+        $minLeft = (float) config('agent.rewrite_min_seconds_left');
+
+        $request = new ModelRequest(
+            language: $out->language,
+            personaName: $ctx->personaName,
+            personaTone: $ctx->personaTone,
+            brandName: $ctx->brandName,
+            turnText: $ctx->text(),
+            history: $ctx->history,
+            tools: $tools,
+            style: $ctx->style,
+            currency: $ctx->currency,
+            today: now()->setTimezone($ctx->timezone)->format('Y-m-d (l)'),
+            playerName: (string) $ctx->player->name,
+            canary: $canary,
+            modelMain: $ctx->modelMain,
+            modelFallback: $ctx->modelFallback,
+            deadline: $this->startedAt + (float) config('agent.deepseek.turn_budget_seconds'),
+        );
 
         for ($attempt = 1; $attempt <= 2; $attempt++) {
             $result = $this->model->respond($request);
@@ -282,28 +315,55 @@ final class AgentPipeline
             switch ($result->kind) {
                 case ModelResult::ANSWER:
                     $text = trim((string) $result->text);
-                    $problems = $text === '' ? ['empty reply'] : $this->guard->check($text, $ledger, $ctx->currency, $ctx->otherBrandNames);
-                    if ($problems === []) {
-                        $out->replies[] = ['kind' => Message::KIND_TEXT, 'text' => $text];
-                        $out->route = AiTurn::ROUTE_MODEL;
-                        $out->reason = 'answered';
 
-                        return $out;
+                    // Quality fix (never to staff): no emoji in the calm brand.
+                    if ($ctx->style === 'calm' && ($clean = self::withoutEmoji($text)) !== $text) {
+                        $text = $clean;
+                        $this->noteQuality($out, 'emoji_removed');
                     }
-                    $out->guardBlocked = true;
-                    $out->guardProblems = array_values(array_unique([...$out->guardProblems, ...$problems]));
-                    // R2-04: one rewrite attempt, then staff.
-                    $request = $request->withGuardFeedback($problems);
-                    break;
+
+                    // Safety problems: rewrite if time allows, otherwise staff.
+                    $problems = $text === '' ? ['empty reply'] : $this->guard->check($text, $ledger, $ctx->currency, $ctx->otherBrandNames);
+                    if ($problems !== []) {
+                        $out->guardBlocked = true;
+                        $out->guardProblems = array_values(array_unique([...$out->guardProblems, ...$problems]));
+                        if ($attempt === 1 && $request->secondsLeft() >= $minLeft) {
+                            $request = $request->withGuardFeedback($problems);
+                            break;
+                        }
+
+                        return $this->handoff($ctx, $out, $ledger, 'reply_blocked', 0, 'holding');
+                    }
+
+                    // Quality: reply must be Chinese when the player writes Chinese.
+                    if ($out->language === 'zh' && preg_match('/\p{Han}/u', $text) !== 1) {
+                        if ($attempt === 1 && $request->secondsLeft() >= $minLeft) {
+                            $request = $request->withGuardFeedback(['the reply was not in Simplified Chinese; reply only in Simplified Chinese']);
+                            break;
+                        }
+                        $this->noteQuality($out, 'wrong_language');
+                    }
+
+                    $out->replies[] = ['kind' => Message::KIND_TEXT, 'text' => $text];
+                    $out->route = AiTurn::ROUTE_MODEL;
+                    $out->reason = 'answered';
+
+                    return $out;
 
                 case ModelResult::OUT_OF_SCOPE:
                     return $this->fixedReply($ctx, $out, $ledger, 'out_of_scope', 'out_of_scope', AiTurn::ROUTE_MODEL);
 
                 case ModelResult::HANDOFF:
-                    return $this->handoff($ctx, $out, $ledger, 'model_unsure', 0, 'holding');
+                    $reason = match ($result->reason) {
+                        'action_needed' => 'staff_action',
+                        'sensitive' => 'model_sensitive',
+                        default => 'model_unsure',
+                    };
+
+                    return $this->handoff($ctx, $out, $ledger, $reason, 0, 'holding');
 
                 case ModelResult::UNAVAILABLE:
-                    return $this->handoff($ctx, $out, $ledger, 'ai_unavailable', 0, 'holding');
+                    return $this->handoff($ctx, $out, $ledger, $result->reason === 'spend_cap' ? 'spend_cap' : 'ai_unavailable', 0, 'holding');
 
                 default:
                     return $this->handoff($ctx, $out, $ledger, 'model_error', 0, 'holding');
@@ -319,6 +379,23 @@ final class AgentPipeline
         $out->tokensIn += $result->tokensIn;
         $out->tokensOut += $result->tokensOut;
         $out->costUsd += $result->costUsd;
+        $out->promptVersion = $result->promptVersion ?? $out->promptVersion;
+        $out->fallbackUsed = $out->fallbackUsed || $result->fallbackUsed;
+    }
+
+    private function noteQuality(TurnOutcome $out, string $what): void
+    {
+        if (! in_array($what, $out->quality, true)) {
+            $out->quality[] = $what;
+        }
+    }
+
+    /** Emoji and their joiners removed; the words are untouched. */
+    public static function withoutEmoji(string $text): string
+    {
+        $clean = preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{FE0F}\x{200D}\x{1F3FB}-\x{1F3FF}]/u', '', $text) ?? $text;
+
+        return trim(preg_replace('/[ \t]{2,}/u', ' ', $clean) ?? $clean);
     }
 
     /* ─────────────────────────── while with staff ─────────────────────────── */

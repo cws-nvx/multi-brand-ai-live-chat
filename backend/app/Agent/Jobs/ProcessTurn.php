@@ -35,8 +35,10 @@ final class ProcessTurn implements ShouldQueue
     public function handle(TurnRunner $runner): void
     {
         if ($runner->run($this->conversationId, $this->messageId) === TurnRunner::BUSY) {
-            // Another turn is running in this chat: try again shortly.
-            $this->release(1);
+            // Another turn is running in this chat: try again shortly. 30 tries
+            // x 3 s = 90 s, longer than the 60 s after which a stuck turn is
+            // treated as crashed - so a waiting message is never given up on.
+            $this->release(3);
         }
     }
 }

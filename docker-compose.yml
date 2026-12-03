@@ -111,6 +111,9 @@ services:
     # still running in the same chat waits 1 s and tries again.
     command: ["php", "artisan", "queue:work", "redis-agent", "--queue=agent", "--sleep=1", "--tries=30", "--timeout=60"]
     restart: unless-stopped
+    # On stop/restart, give a running turn (max 15 s) time to finish instead of
+    # cutting it off (Docker's default is 10 s).
+    stop_grace_period: 30s
 
   frontend:
     image: node:24-bookworm-slim

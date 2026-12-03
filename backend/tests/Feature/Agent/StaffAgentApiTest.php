@@ -66,10 +66,7 @@ it('lets staff switch automatic answers off and on, logging who and why', functi
 it('refuses switching back on while over the spend cap (409)', function () {
     config(['agent.spend_cap_usd' => 0.001]);
     $this->postJson('/api/staff/ai-setting', ['enabled' => false], loginAs($this->farah))->assertOk();
-    asBrand('acme', fn () => \App\Models\AiTurn::create([
-        'conversation_id' => \App\Models\Conversation::create(['user_id' => $this->ahmad->id, 'status' => 'open'])->id,
-        'first_message_id' => 1, 'last_message_id' => 1, 'language' => 'en', 'route' => 'model', 'cost_usd' => 0.002,
-    ]));
+    app(\App\Agent\AiBudget::class)->settle(0.0, 0.002); // shared budget now over the cap
 
     $this->postJson('/api/staff/ai-setting', ['enabled' => true], loginAs($this->farah))
         ->assertStatus(409)

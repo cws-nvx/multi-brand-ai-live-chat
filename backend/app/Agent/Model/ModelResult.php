@@ -5,10 +5,10 @@ namespace App\Agent\Model;
 /**
  * What a model decided for a turn:
  *  - answer        a reply text (still checked by the reply checker);
- *  - handoff       the model is unsure / it is sensitive -> staff;
+ *  - handoff       the model is unsure / it is sensitive / an action is needed -> staff;
  *  - out_of_scope  off-topic -> the fixed out-of-scope line (D-21);
- *  - unavailable   no model configured (phase 3) or switched off;
- *  - error         failed or too slow (phase 4: 8 s per call, 1 retry, 15 s).
+ *  - unavailable   no model configured, no key, no cap, or the cap would be passed;
+ *  - error         failed, too slow, or broken output (brief: 8 s per call, 1 retry, 15 s).
  */
 final class ModelResult
 {
@@ -30,11 +30,13 @@ final class ModelResult
         public readonly int $tokensIn = 0,
         public readonly int $tokensOut = 0,
         public readonly float $costUsd = 0.0,
+        public readonly ?string $promptVersion = null,
+        public readonly bool $fallbackUsed = false,
     ) {
     }
 
-    public static function unavailable(): self
+    public static function unavailable(?string $reason = null): self
     {
-        return new self(self::UNAVAILABLE);
+        return new self(self::UNAVAILABLE, reason: $reason);
     }
 }

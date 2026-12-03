@@ -12,7 +12,7 @@ use LogicException;
  * which tools were used, what the reply checker said, time, tokens, cost.
  * Staff-only. Append-only, like messages.
  */
-#[Fillable(['conversation_id', 'first_message_id', 'last_message_id', 'language', 'route', 'reason', 'tools', 'guard_blocked', 'guard_problems', 'reply_message_ids', 'handed_off', 'priority', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms'])]
+#[Fillable(['conversation_id', 'first_message_id', 'last_message_id', 'language', 'route', 'reason', 'tools', 'guard_blocked', 'guard_problems', 'reply_message_ids', 'handed_off', 'priority', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'prompt_version', 'fallback_used', 'quality'])]
 class AiTurn extends Model
 {
     use BelongsToTenant;
@@ -46,6 +46,8 @@ class AiTurn extends Model
             'tokens_out' => 'integer',
             'cost_usd' => 'float',
             'duration_ms' => 'integer',
+            'fallback_used' => 'boolean',
+            'quality' => 'array',
         ];
     }
 

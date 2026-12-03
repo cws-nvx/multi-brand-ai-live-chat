@@ -220,10 +220,15 @@ final class Gates
     public static function scan(string $text): array
     {
         $normalized = TextNormalizer::normalize($text);
+        // P4-06: also check a de-disguised view ("r3fund", "r e f u n d"),
+        // except where digits matter (ages, the money topic).
+        $plain = $normalized;
+        $deobfuscated = TextNormalizer::deobfuscate($normalized);
         $signals = [];
 
         foreach (self::PATTERNS as $signal => $patterns) {
-            $signals[$signal] = self::matchesAny($patterns, $normalized);
+            $signals[$signal] = self::matchesAny($patterns, $plain)
+                || (! in_array($signal, [self::UNDERAGE, self::MONEY_TOPIC], true) && self::matchesAny($patterns, $deobfuscated));
         }
 
         return $signals;

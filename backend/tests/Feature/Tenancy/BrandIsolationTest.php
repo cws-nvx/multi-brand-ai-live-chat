@@ -192,7 +192,10 @@ describe('database layer (Row-Level Security)', function () {
 
 describe('structure', function () {
     it('has tenant_id on every table except an explicit list of framework tables', function () {
-        $exempt = ['tenants', 'migrations', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'];
+        $exempt = ['tenants', 'migrations', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
+            // P4-07 (user decision): ONE spend cap for all brands - a single
+            // row with two numbers (spent, reserved), no player or brand data.
+            'ai_budget'];
 
         $missing = collect(DB::select(
             "select t.table_name from information_schema.tables t

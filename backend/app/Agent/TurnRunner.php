@@ -55,6 +55,11 @@ final class TurnRunner
         if (is_string($claim)) {
             return $claim;
         }
+        if (isset($claim['recover'])) {
+            $this->emergencyHandoff($claim['recover'], new \RuntimeException('Turn interrupted (worker stopped mid-turn); recovered on re-delivery.'), withHoldingLine: true);
+
+            return self::DONE;
+        }
 
         try {
             $ctx = $this->context($claim['conversation'], $claim['messages'], $claim['mode']);
@@ -104,13 +109,18 @@ final class TurnRunner
                 return self::SKIPPED;
             }
             if ($conversation->turn_cursor_message_id !== null && $conversation->turn_cursor_message_id >= $triggerMessageId) {
+                // The queue re-delivered the job of a turn that crashed mid-way
+                // (e.g. the worker restarted): the player is still waiting ->
+                // hand over to staff instead of leaving them unanswered.
+                if ($conversation->status === Conversation::AI_ANSWERING && $this->isStale($conversation)) {
+                    return ['recover' => $conversation];
+                }
+
                 return self::SKIPPED;
             }
 
             // One turn at a time; a turn older than the stale limit is treated as crashed.
-            if ($conversation->status === Conversation::AI_ANSWERING
-                && $conversation->turn_started_at !== null
-                && $conversation->turn_started_at->gt(now()->subSeconds((int) config('agent.stale_turn_seconds')))) {
+            if ($conversation->status === Conversation::AI_ANSWERING && ! $this->isStale($conversation)) {
                 return self::BUSY;
             }
 
@@ -184,6 +194,8 @@ final class TurnRunner
             currency: (string) $tenant->currency,
             reassurancesSent: Message::query()->where('conversation_id', $conversation->id)->where('kind', Message::KIND_REASSURANCE)->count(),
             staffReplied: $conversation->assigned_staff_id !== null,
+            modelMain: (string) ($settings?->model_main ?? 'deepseek-flash'),
+            modelFallback: (string) ($settings?->model_fallback ?? 'deepseek-v4-pro'),
         );
     }
 
@@ -294,30 +306,54 @@ final class TurnRunner
             'tokens_out' => $outcome->tokensOut,
             'cost_usd' => $outcome->costUsd,
             'duration_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            'prompt_version' => $outcome->promptVersion,
+            'fallback_used' => $outcome->fallbackUsed,
+            'quality' => $outcome->quality,
         ]);
     }
 
-    /** Could not even prepare the turn: no message, straight to staff, never stuck. */
-    private function emergencyHandoff(Conversation $claimed, Throwable $e): void
+    private function isStale(Conversation $conversation): bool
     {
-        Log::error('Agent turn could not start; handed to staff safely.', [
+        return $conversation->turn_started_at === null
+            || $conversation->turn_started_at->lte(now()->subSeconds((int) config('agent.stale_turn_seconds')));
+    }
+
+    /**
+     * The turn could not be prepared, or it was interrupted: straight to staff,
+     * never stuck. With $withHoldingLine the waiting player gets the usual
+     * "Let me look into this for you." (in their language).
+     */
+    private function emergencyHandoff(Conversation $claimed, Throwable $e, bool $withHoldingLine = false): void
+    {
+        Log::error('Agent turn could not finish; handed to staff safely.', [
             'conversation_id' => $claimed->id,
             'error' => $e::class.': '.$e->getMessage(),
         ]);
 
-        $conversation = DB::transaction(function () use ($claimed) {
+        [$conversation, $stored] = DB::transaction(function () use ($claimed, $withHoldingLine) {
             $conversation = Conversation::query()->whereKey($claimed->id)->lockForUpdate()->firstOrFail();
+            $stored = null;
             if ($conversation->status === Conversation::AI_ANSWERING) {
                 $conversation->status = Conversation::HANDED_OFF;
                 $conversation->handoff_reason = 'agent_error';
                 $conversation->turn_started_at = null;
+                if ($withHoldingLine) {
+                    $player = User::query()->findOrFail($conversation->user_id);
+                    $style = (string) config('agent.brands.'.$conversation->tenant_id.'.style', 'calm');
+                    $language = in_array($player->preferred_language, Texts::LANGUAGES, true) ? $player->preferred_language : 'en';
+                    $stored = $this->chat->storeAutomatic($conversation, Message::KIND_HOLDING, Texts::get('holding', $language, $style));
+                    $conversation->last_message_at = $stored->created_at;
+                }
                 $conversation->save();
                 $this->chat->recordEvent($conversation, ConversationEvent::HANDOFF, 'ai', null, ['reason' => 'agent_error', 'priority' => $conversation->priority]);
             }
 
-            return $conversation;
+            return [$conversation, $stored];
         });
 
+        if ($stored !== null) {
+            $this->chat->announceAutomatic($stored, $conversation);
+        }
         $this->chat->announceConversation($conversation);
         $this->chat->announceHandoff($conversation);
     }

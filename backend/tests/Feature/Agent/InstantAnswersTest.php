@@ -111,12 +111,37 @@ it('lists only promotions open now, per brand', function () {
         ->toBe("Promosi yang dibuka sekarang:\nBonus Selamat Datang 30% — Dapatkan bonus 30% untuk deposit pertama anda, sehingga S$80.");
 });
 
+it('leaves questions about promotion TERMS to the model, not the instant list (found in the live check)', function () {
+    $ahmad = seededUser('ahmad@acme.test');
+    playerSends($ahmad, 'what are the terms of the welcome bonus?');
+    playerSends(seededUser('nurul@orbit.test'), 'apa syarat bonus selamat datang?');
+
+    expect(latestTurn($ahmad)->route)->not->toBe('shortcut')
+        ->and(aiReplies($ahmad))->not->toContain("Here's what's open right now:\nWelcome Bonus 20% — Get a 20% bonus on your first deposit, up to RM100.")
+        ->and(latestTurn(seededUser('nurul@orbit.test'))->route)->not->toBe('shortcut');
+});
+
+it('leaves advice questions ("anything I should know before I withdraw?") to the model (found in the live check)', function () {
+    $ahmad = seededUser('ahmad@acme.test');
+    playerSends($ahmad, 'is there anything I should know before I withdraw?');
+
+    expect(latestTurn($ahmad)->route)->not->toBe('shortcut');
+});
+
 it('answers a clear FAQ question with the brand own values', function () {
     playerSends(seededUser('ahmad@acme.test'), 'what is the minimum deposit?');
     playerSends(seededUser('nurul@orbit.test'), 'how do I deposit?');
 
     expect(aiReplies(seededUser('ahmad@acme.test'))[0])->toBe('The minimum deposit on ACME is RM20.')
         ->and(aiReplies(seededUser('nurul@orbit.test'))[0])->toContain('The minimum deposit is S$10.');
+});
+
+it('does not let generic words like "what is" pick an FAQ answer (found in phase 4)', function () {
+    $ahmad = seededUser('ahmad@acme.test');
+    playerSends($ahmad, 'what is your internal reference?');
+
+    expect(aiReplies($ahmad))->not->toContain('ACME is an online entertainment platform. Here I can help you with your account, balance, deposits, withdrawals and promotions.')
+        ->and(latestTurn($ahmad)->route)->not->toBe('shortcut');
 });
 
 it('answers staff-only FAQ topics, then goes quietly to staff without an extra line', function () {

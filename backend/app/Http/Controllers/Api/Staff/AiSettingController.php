@@ -48,8 +48,10 @@ final class AiSettingController extends Controller
         return [
             'enabled' => (bool) $settings->ai_enabled,
             'persona_name' => $settings->persona_name,
-            'spent_usd' => $this->switch->spentUsd(),
+            // This brand's own spend; the cap is shared by all brands (P4-07).
+            'spent_usd' => $this->switch->brandSpentUsd(),
             'cap_usd' => $this->switch->capUsd(),
+            'cap_reached' => $this->switch->capReached(),
             'changes' => AiSettingChange::query()->with('actor')->orderByDesc('id')->limit(20)->get()
                 ->map(fn (AiSettingChange $c) => [
                     'id' => $c->id,

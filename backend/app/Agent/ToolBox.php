@@ -35,6 +35,9 @@ final class ToolBox
         'search_faq' => ['query'],
     ];
 
+    /** FAQ search words that appear in almost any question. */
+    private const WEAK_KEYWORDS = ['what is', 'about', 'apa itu', 'tentang', '是什么', '有什么'];
+
     private const STATUS = [
         'completed' => 'completed',
         'pending' => 'pending',
@@ -95,7 +98,8 @@ final class ToolBox
 
         $this->ledger->recordTool($name);
 
-        return match ($name) {
+        // P4-05 L3: every tool reads through the read-only database role.
+        return ReadOnlyDatabase::run(fn () => match ($name) {
             'get_account_summary' => $this->accountSummary(),
             'get_recent_transactions' => $this->recentTransactions($arguments),
             'list_promotions' => $this->listPromotions(),
@@ -104,7 +108,7 @@ final class ToolBox
                 fn (array $r) => ['slug' => $r['slug'], 'question' => $r['question'], 'answer' => $r['answer']],
                 $this->rankFaq((string) ($arguments['query'] ?? ''), 3),
             )],
-        };
+        });
     }
 
     /**
@@ -121,14 +125,16 @@ final class ToolBox
         }
 
         $ranked = [];
-        foreach (Faq::query()->orderBy('id')->get() as $faq) {
+        foreach (ReadOnlyDatabase::run(fn () => Faq::query()->orderBy('id')->get()) as $faq) {
             $score = 0;
             foreach ((array) $faq->keywords as $keyword) {
                 $keyword = TextNormalizer::normalize((string) $keyword);
                 if ($keyword !== '' && self::contains($q, $keyword)) {
                     // Longer (more specific) phrases count more; bytes, so a
                     // two-character Chinese word counts like a 6-letter word.
-                    $score += strlen($keyword);
+                    // Generic question words ("what is", "about") count 1:
+                    // they appear in ANY question and must not pick an entry.
+                    $score += in_array($keyword, self::WEAK_KEYWORDS, true) ? 1 : strlen($keyword);
                 }
             }
             if ($score > 0) {

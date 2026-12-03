@@ -18,6 +18,8 @@ use Tests\TestCase;
 |   every test runs inside a transaction that is rolled back afterwards.
 | - Every outgoing HTTP request that a test has not explicitly faked is
 |   blocked, so a test can never reach the real DeepSeek or Pusher APIs.
+| - The spend-record file (AiBudget) points at a throwaway file per test,
+|   never at the real one in storage/app.
 |
 */
 
@@ -25,6 +27,13 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->beforeEach(function () {
         Http::preventStrayRequests();
+        $this->spendLedger = sys_get_temp_dir().'/ai-spend-test-'.bin2hex(random_bytes(6)).'.jsonl';
+        config(['agent.spend_ledger_path' => $this->spendLedger]);
+    })
+    ->afterEach(function () {
+        if (isset($this->spendLedger) && is_file($this->spendLedger)) {
+            unlink($this->spendLedger);
+        }
     })
     ->in('Feature');
 

@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
+use App\Agent\Model\DeepSeekClient;
 use App\Agent\Model\ModelClient;
-use App\Agent\Model\UnavailableModel;
 use App\Models\PersonalAccessToken;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -22,12 +22,17 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Production DeepSeek key on this PC (2026-12-03): error traces in
+        // logs must never carry function arguments (which could include a
+        // secret). Also set in docker/backend/php.ini for future image builds.
+        ini_set('zend.exception_ignore_args', '1');
+
         // One "current brand" for the whole app instance.
         $this->app->singleton(TenantContext::class);
 
-        // Phase 3 (P3-09): no real model yet - every turn that would need one
-        // goes quietly to staff. Phase 4 binds the DeepSeek client here.
-        $this->app->bind(ModelClient::class, UnavailableModel::class);
+        // Phase 4: DeepSeek. Without an API key AND a spend cap it makes no
+        // call at all and every such turn goes quietly to staff (P4-07).
+        $this->app->bind(ModelClient::class, DeepSeekClient::class);
     }
 
     public function boot(): void

@@ -23,6 +23,8 @@ final class HandoffReasons
         'staff_topic' => 'Staff-only topic',
         'ai_unavailable' => 'Needs the full assistant (not available yet)',
         'model_unsure' => 'Assistant unsure',
+        'model_sensitive' => 'Sensitive topic (assistant)',
+        'spend_cap' => 'Spend cap reached',
         'model_error' => 'Assistant failed or too slow',
         'reply_blocked' => 'Reply blocked by the checker',
         'agent_error' => 'Internal error (handled safely)',

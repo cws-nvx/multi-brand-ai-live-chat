@@ -43,7 +43,9 @@ final class Shortcuts
 
     private const WHY = '/\b(why|kenapa|mengapa|napa)\b|为什么|为何|怎么回事/u';
 
-    private const MINE = '/\b(my|mine|i|me|last|latest|recent|status|still|yet|arrived|received|showing|credited|saya|aku|terakhir|status|masuk|sampai|dah|sudah|belum)\b|我|最近|上一笔|到账|状态|还没/u';
+    // "About MY own data". Not "I"/"me": "anything I should know before I
+    // withdraw?" is advice, not a status question (found in the live check).
+    private const MINE = '/\b(my|mine|last|latest|recent|status|still|yet|arrived|received|showing|credited|saya|aku|terakhir|status|masuk|sampai|dah|sudah|belum)\b|我的|最近|上一笔|到账|状态|还没/u';
 
     private const PATTERNS = [
         self::BALANCE => '/\b(balance|bal|baki)\b|余额|餘額|how much (money )?(do i have|is (in|left in) my (account|wallet))|berapa (duit|wang|baki) (saya|aku)|还有多少钱|我有多少钱/u',
@@ -112,7 +114,10 @@ final class Shortcuts
             if (in_array($intent, [self::LAST_DEPOSIT, self::LAST_WITHDRAWAL], true) && $mine && ! self::mentionsMinimum($t)) {
                 return $intent;
             }
-            if ($intent === self::PROMOTIONS && ! $claim && ! $promoCode) {
+            // "What are the TERMS of the welcome bonus?" needs the details,
+            // not the list (found in the live check) -> the model looks them up.
+            $details = preg_match('/\b(terms?|details?|conditions?|rules?|requirements?|syarat|terma|peraturan)\b|条款|规则|细节|条件/u', $t) === 1;
+            if ($intent === self::PROMOTIONS && ! $claim && ! $promoCode && ! $details) {
                 return self::PROMOTIONS;
             }
         }

@@ -21,6 +21,19 @@ final class FactLedger
     /** @var list<string> argument names a caller tried to pass that the tools do not accept */
     private array $ignoredArguments = [];
 
+    /** P4-05 L6: this turn's secret reference in the instructions; it must never appear in a reply. */
+    private ?string $canary = null;
+
+    public function setCanary(string $canary): void
+    {
+        $this->canary = $canary;
+    }
+
+    public function canary(): ?string
+    {
+        return $this->canary;
+    }
+
     public function recordTool(string $name): void
     {
         $this->tools[] = $name;
