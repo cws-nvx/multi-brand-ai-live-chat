@@ -238,7 +238,7 @@ final class TurnRunner
             }
 
             $handoffAlert = false;
-            $lastText = (string) $messages->last()->body;
+            $lastText = $outcome->summaryQuote ?? (string) $messages->last()->body;
 
             if ($ctx->mode === TurnContext::MODE_AGENT) {
                 $conversation->turn_started_at = null;
@@ -309,6 +309,8 @@ final class TurnRunner
             'prompt_version' => $outcome->promptVersion,
             'fallback_used' => $outcome->fallbackUsed,
             'quality' => $outcome->quality,
+            'model_failures' => $outcome->modelFailures,
+            'blocked_drafts' => $outcome->blockedDrafts,
         ]);
     }
 

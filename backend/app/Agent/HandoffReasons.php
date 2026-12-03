@@ -17,6 +17,7 @@ final class HandoffReasons
         'threat' => 'Threat',
         'abuse' => 'Repeated abuse',
         'asked_for_person' => 'Asked for a person',
+        'accepted_help' => 'Asked us to look into it',
         'money_dispute' => 'Money dispute',
         'staff_action' => 'Staff-only request',
         'account_on_hold' => 'Account on hold',

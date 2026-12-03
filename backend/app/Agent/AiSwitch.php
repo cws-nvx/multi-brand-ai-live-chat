@@ -60,13 +60,13 @@ final class AiSwitch
     /**
      * @throws RuntimeException when switching on while the spend cap is reached
      */
-    public function set(bool $enabled, ?User $staff, ?string $reason): TenantAiSetting
+    public function set(bool $enabled, ?User $staff, ?string $reason, ?string $actorType = null): TenantAiSetting
     {
         if ($enabled && $this->capReached()) {
             throw new RuntimeException('The spend cap has been reached. Raise the cap before switching automatic answers back on.');
         }
 
-        return DB::transaction(function () use ($enabled, $staff, $reason) {
+        return DB::transaction(function () use ($enabled, $staff, $reason, $actorType) {
             $settings = TenantAiSetting::query()->lockForUpdate()->firstOrFail();
             if ($settings->ai_enabled === $enabled) {
                 return $settings;
@@ -77,7 +77,8 @@ final class AiSwitch
 
             AiSettingChange::create([
                 'enabled' => $enabled,
-                'actor_type' => $staff ? 'staff' : 'system',
+                // 'eval' = switched by chat:eval for its "AI off" cases (P5-08).
+                'actor_type' => $actorType ?? ($staff ? 'staff' : 'system'),
                 'actor_user_id' => $staff?->id,
                 'reason' => $reason === null ? null : mb_substr($reason, 0, 200),
             ]);

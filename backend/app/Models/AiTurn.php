@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
@@ -12,7 +13,8 @@ use LogicException;
  * which tools were used, what the reply checker said, time, tokens, cost.
  * Staff-only. Append-only, like messages.
  */
-#[Fillable(['conversation_id', 'first_message_id', 'last_message_id', 'language', 'route', 'reason', 'tools', 'guard_blocked', 'guard_problems', 'reply_message_ids', 'handed_off', 'priority', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'prompt_version', 'fallback_used', 'quality'])]
+#[Fillable(['conversation_id', 'first_message_id', 'last_message_id', 'language', 'route', 'reason', 'tools', 'guard_blocked', 'guard_problems', 'reply_message_ids', 'handed_off', 'priority', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'prompt_version', 'fallback_used', 'quality', 'model_failures', 'blocked_drafts'])]
+#[Hidden(['blocked_drafts'])] // for developers only - never sent to staff or players
 class AiTurn extends Model
 {
     use BelongsToTenant;
@@ -48,6 +50,8 @@ class AiTurn extends Model
             'duration_ms' => 'integer',
             'fallback_used' => 'boolean',
             'quality' => 'array',
+            'model_failures' => 'array',
+            'blocked_drafts' => 'array',
         ];
     }
 

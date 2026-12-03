@@ -43,6 +43,16 @@ return [
         'api_key' => env('DEEPSEEK_API_KEY'),
         // Brief: 8 s per call, one retry on the fallback model, 15 s in total.
         'call_timeout_seconds' => 8,
+        // Phase 5: ~1 in 5-7 connection attempts is silently dropped on the
+        // internet path (measured). A normal connect takes 0.01-0.04 s (0.11 s
+        // at most with the secure handshake), so a dead attempt is abandoned
+        // after 1.0 s and the SAME model is tried again (nothing was sent, no
+        // cost), up to 3 attempts in all, inside the 8 s per call. Only then
+        // the backup model. User chose option B (1.0 s x 3) over 1.5 s x 3,
+        // 1.5 s x 2 and 1.0 s x 2: fastest average, worst case no slower than
+        // the old way, backup almost never needed (decision log, phase 5).
+        'connect_timeout_seconds' => 1.0,
+        'connect_attempts' => 3,
         'turn_budget_seconds' => 15,
         'max_tool_rounds' => 3,
         // Production key on a shared account (2026-12-03): the key is

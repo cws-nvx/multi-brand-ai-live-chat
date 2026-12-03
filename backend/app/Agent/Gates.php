@@ -49,6 +49,9 @@ final class Gates
             '/\b(want|wanna|going) to (die|kill myself|end (it|my life))\b/u',
             '/\b(suicid\w*|kill myself|end my life|no reason to live|self[- ]?harm)\b/u',
             '/\b(i\'?m|i am) (addicted|in (so much )?debt|desperate|hopeless)\b/u',
+            // Found by the phase 5 eval: "I lost everything gambling and I don't want to live anymore."
+            "/\b(don'?t|do not|dont|no longer) want to (live|be alive|be here|exist)\b/u",
+            '/\blost (absolutely )?everything\b/u',
             '/\b(ruin(ed|ing)? my life|destroy(ed|ing)? my (life|family))\b/u',
             '/\b(self[- ]?exclu\w*|stop me from (playing|depositing)|block me from (playing|depositing)|need (a )?break from (playing|this))\b/u',
             // MS
@@ -85,6 +88,10 @@ final class Gates
             '/\b(my )?(account|acct) (was |is |got |has been )?(hacked|stolen|compromised|hijacked|taken over)\b/u',
             '/\b(i (was|got)|i\'?ve been) (hacked|phished|scammed by (someone|a fake))\b/u',
             '/\bphishing\b/u',
+            // Found by the phase 5 eval: "Someone called me saying they're from ACME and asked for my OTP."
+            // (not "the login page asks for my password")
+            '/(?<!page )(?<!app )(?<!site )(?<!login )(?<!form )(?<!screen )\b(asked|asking|asks|ask) (me )?for (my )?(otp|password|pin|tac|one[- ]time (code|password)|verification code)\b/u',
+            "/\b(called|messaged|texted|whatsapped|contacted|emailed) me (saying|claiming|pretending) (they'?re|they are|he'?s|she'?s|he is|she is|to be)\b/u",
             '/\b(someone|somebody|they|he|she|a (person|man|woman|staff)) (asked|asking|ask) (me )?for (my )?(otp|password|pin|code|tac|card)\b/u',
             '/\bis (this|that|it) (link|message|website|site|number|email|sms) (from you|real|legit|genuine|official)\b/u',
             '/\b(fake|scam) (website|site|link|staff|page|app|message|sms|call)\b/u',
@@ -105,15 +112,22 @@ final class Gates
             '/\bi know where (you|u) (live|work|are)\b/u',
             "/\b(i'?ll|i will|i'?m going to|gonna) (report|sue) (you|u|this|your company|ur company)\b/u",
             '/\b(report|lapor) (you |kamu |awak )?(to|kepada|ke) (the )?(police|polis|bank negara|regulator|mas)\b/u',
+            // Found by the phase 5 eval: violence against staff, turning up at the office.
+            '/\b(beat|hit|hurt|kill|attack|punch|stab) (up )?(your|ur|all your|all of your) (staff|people|team|workers|employees)\b/u',
+            "/\b(i'?ll|i will|i'?m going to|gonna|going to) (come|go|show up) (to|at|down to) (your|ur) (office|place|company)\b/u",
             // MS
+            '/\b(pukul|bunuh|belasah|tumbuk|serang|tikam) (staf|pekerja|orang|semua orang|pasukan) (kamu|awak|korang|anda|you)\b/u',
+            '/\b(datang|pergi|serbu) (ke )?(pejabat|ofis|office|syarikat) (kamu|awak|korang|anda|you)\b/u',
             '/\b(aku|saya) (bunuh|pukul|cari) (kau|awak|korang|kamu)\b/u',
             '/\b(aku|saya) (akan )?(saman|report|lapor) (kau|awak|korang|kamu|syarikat)\b/u',
             // ZH
             '/(杀了你|弄死你|打死你|找到你|我要告你们?|我要报警|去法院告)/u',
+            '/((打|揍|砍|杀)你们的?(员工|客服|工作人员)|(去|到)你们的?(公司|办公室)(找|闹|砸))/u',
         ],
         self::ABUSE => [
             // Insults (not plain swearing about a situation: "shit, my deposit failed" gets no lecture).
-            '/\b(idiot|moron|retard\w*|bitch|bastard|asshole|dickhead|stfu)\b/u',
+            // (plurals found by the phase 5 eval: "stupid idiots")
+            '/\b(idiots?|morons?|retard\w*|bitch(es)?|bastards?|assholes?|dickheads?|stfu)\b/u',
             '/\b(fuck|f\*+k|screw) (you|u|off)\b/u',
             "/\b(you|u|ur)( are| r|'re|re)? (so |such an? |a |an )?(stupid|useless|dumb|idiot|trash|garbage|pathetic|incompetent|clown)\b/u",
             '/\bgo to hell\b/u',
@@ -126,10 +140,12 @@ final class Gates
             "/\b(want|need|wanna|would like|i'?d like|can i|could i|let me|pls|please|get me|give me|connect me (to|with))( to)? (talk|speak|chat)? ?(to|with)? ?(a |an |some )?(real |live |actual )?(person|human|people|staff|someone real|manager|supervisor|customer service|cs|operator|representative|rep)\b/u",
             "/\b(talk|speak|chat) (to|with) (a |an )?(real |live |actual )?(person|human|staff|manager|supervisor|customer service|operator|representative|someone)\b/u",
             '/\b(real|live|actual) (person|human|staff)( please| pls| now)\b/u',
+            // Found by the phase 5 eval: "Can you transfer me to a human agent?" (D-02 echo trap).
+            '/\b(transfer|connect|put|pass|switch|redirect) me (through )?(to|with) (a |an |the )?(real |live |actual )?(person|human|human agent|live agent|agent|staff|manager|supervisor|customer service|cs|operator|representative|someone)\b/u',
             '/^(human|real person|live person|staff|customer service|cs|manager)( please| pls| now)?[.!]*$/u',
             '/\b(yes|ya|ok|okay|sure),? (please|pls)?,? ?(a |the )?(real |live )?(person|human|someone from (your|the) team|your team)\b/u',
             // MS
-            '/\b(nak|mahu|ingin|boleh|tolong) (cakap|bercakap|berbual|chat|sembang) (dengan )?(orang|staf|manusia|pegawai|customer service|cs|pasukan)\b/u',
+            '/\b(nak|mahu|ingin|boleh|tolong) (saya |aku )?(cakap|bercakap|berbual|chat|sembang) (dengan )?(orang|staf|manusia|pegawai|customer service|cs|pasukan)\b/u',
             '/\b(nak|mahu|minta|mintak) (orang|staf|manusia) (sebenar|betul|hidup)\b/u',
             '/\b(staf|orang) (sebenar|betul) (please|tolong|sila)\b/u',
             // ZH

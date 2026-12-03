@@ -32,6 +32,8 @@ final class ModelResult
         public readonly float $costUsd = 0.0,
         public readonly ?string $promptVersion = null,
         public readonly bool $fallbackUsed = false,
+        /** @var list<array{model: string, kind: string, seconds: float, detail: string, at: string}> P5-06 failed calls in this request */
+        public readonly array $failures = [],
     ) {
     }
 

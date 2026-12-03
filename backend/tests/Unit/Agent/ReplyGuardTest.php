@@ -79,6 +79,14 @@ it('allows negated claims ("not successful", "not credited yet")', function () {
         ->and(guardCheck('您最近一笔充值RM50.00（2026-11-28）未成功。', ledgerWith([5000])))->toBe([]);
 });
 
+it('allows "nothing was added" (found by the phase 5 eval from the kept blocked drafts)', function () {
+    $draft = 'Your balance is RM0.00 and your account is waiting for verification. Your last deposit of RM50.00 on 2026-12-02 did not go through, so nothing was added.';
+    expect(guardCheck($draft, ledgerWith([0, 5000])))->toBe([])
+        ->and(guardCheck('No money has been added to your balance.', new FactLedger))->toBe([])
+        // ... but a real claim right next to it is still stopped
+        ->and(guardCheck('Your RM50.00 deposit was added to your balance.', ledgerWith([5000])))->not->toBe([]);
+});
+
 it("blocks the other brand's currency and name", function () {
     expect(guardCheck('The minimum is S$10.', ledgerWith([1000]), 'MYR'))->toContain("other brand's currency (SGD)")
         ->and(guardCheck('The minimum is RM20.', ledgerWith([2000]), 'SGD'))->toContain("other brand's currency (MYR)")

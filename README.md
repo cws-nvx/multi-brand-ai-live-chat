@@ -3,10 +3,21 @@
 One app, two brands (ACME and ORBIT). Players chat in English, Malay or Chinese
 with each brand's persona; unsafe or unsure questions go quietly to staff.
 
-> **Status:** phase 3 — live chat with realtime (Pusher), staff inbox, and the
-> assistant's pipeline: safety checks, instant answers from real data, reply
-> checker and quiet handoff to staff. The real AI model arrives in phase 4, the
-> eval (`php artisan chat:eval`) in phase 5.
+> **Status:** phase 5 (eval) in progress — live chat with realtime (Pusher),
+> staff inbox, the assistant (safety checks, instant answers from real data,
+> DeepSeek with read-only tools, reply checker, quiet handoff to staff, spend
+> cap) and the eval `php artisan chat:eval`.
+
+## Eval (real AI calls — costs money, asks first)
+```powershell
+docker compose exec backend php artisan chat:eval --dry-run
+docker compose exec backend php artisan chat:eval
+```
+`--dry-run` shows the cases, the expected cost and the time, and sends nothing.
+`--model=deepseek-v4-pro` runs a model comparison (every brand answers with that model only,
+usual models put back afterwards); `--compare=<run A>,<run B>` writes the side-by-side table.
+The full run asks before sending, pauses at its own spend limit, and writes the
+report to `docs/eval/`. The cases: `docs/golden-set.md`.
 
 ## Requirements
 - Docker Desktop (running)

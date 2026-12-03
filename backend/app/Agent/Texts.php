@@ -52,6 +52,15 @@ final class Texts
             'ms' => 'Biar saya semak perkara ini untuk anda.',
             'zh' => '我来帮您查看一下。',
         ],
+        // 1.4b Help offer (phase 5, user 2026-12-03). The AI ends its answer with
+        // exactly this sentence ONLY when the player cannot solve it alone; a
+        // "yes" right after it goes quietly to staff (reason accepted_help).
+        // Speaks as "us" - the persona is part of the team, no hand-over wording.
+        'help_offer' => [
+            'en' => 'Would you like us to look into this for you?',
+            'ms' => 'Adakah anda mahu kami menyemak perkara ini untuk anda?',
+            'zh' => '需要我们为您进一步查看吗？',
+        ],
         // 1.5 Caring line - wellbeing concern (D-13)
         'caring' => [
             'en' => "I'm sorry you're going through this, and thank you for telling me. I'm here, and I'm looking at how we can best support you.",

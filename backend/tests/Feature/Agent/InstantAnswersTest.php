@@ -82,6 +82,19 @@ it('answers a completed last deposit and withdrawal statuses', function () {
     expect(aiReplies($siti)[0])->toContain('RM300.00')->toContain('is under review by our team');
 });
 
+it('treats "how much was my last deposit" as a data question, not "how to deposit" (found by the phase 5 eval)', function () {
+    $nurul = seededUser('nurul@orbit.test');
+    playerSends($nurul, 'How much was my last deposit and has it been credited?');
+
+    expect(aiReplies($nurul)[0])->toContain('S$150.00')->not->toContain('Go to Wallet')
+        ->and(latestTurn($nurul)->tools)->toBe(['get_recent_transactions']);
+
+    // "How do I deposit?" still gets the instructions.
+    $ahmad = seededUser('ahmad@acme.test');
+    playerSends($ahmad, 'How do I deposit?');
+    expect(aiReplies($ahmad)[0])->toContain('Go to Wallet');
+});
+
 it('adds the "on hold" line and goes quietly to staff for an account on hold', function () {
     $jason = seededUser('jason@acme.test');
     playerSends($jason, 'what is my balance?');

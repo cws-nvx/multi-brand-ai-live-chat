@@ -39,6 +39,8 @@ final class StaffConversationController extends Controller
         $conversations = Conversation::query()
             ->with('player')
             ->where('status', '!=', Conversation::CLOSED)
+            // P5-03: chats of the eval's test players are not shown in the queue.
+            ->whereHas('player', fn ($q) => $q->where('is_eval', false))
             ->orderByDesc('priority')
             ->orderByRaw('waiting_since IS NULL, waiting_since ASC')
             ->orderByDesc('last_message_at')

@@ -31,6 +31,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'is_eval' => 'boolean',
         ];
     }
 

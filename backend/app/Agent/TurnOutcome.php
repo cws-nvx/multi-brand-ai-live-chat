@@ -51,6 +51,15 @@ final class TurnOutcome
     /** @var list<string> P4-08 quality fixes: emoji_removed, wrong_language */
     public array $quality = [];
 
+    /** @var list<array<string, mixed>> P5-06 why model calls failed (kind, seconds, reason; key scrubbed) */
+    public array $modelFailures = [];
+
+    /** @var list<array{problems: list<string>, text: string}> replies our checker STOPPED (developers only) */
+    public array $blockedDrafts = [];
+
+    /** What the staff summary should quote (default: the player's last message). */
+    public ?string $summaryQuote = null;
+
     public function __construct(public string $language)
     {
     }

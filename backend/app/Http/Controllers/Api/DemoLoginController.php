@@ -19,6 +19,7 @@ final class DemoLoginController extends Controller
     public function users(): JsonResponse
     {
         $users = User::query()
+            ->where('is_eval', false) // the eval's test players are not offered here (P5-03)
             ->orderBy('role')
             ->orderBy('id')
             ->get(['id', 'role', 'name', 'preferred_language']);

@@ -93,7 +93,7 @@ it('calls deepseek-flash with thinking off, our tools, and instructions that hol
         ->and($system)->not->toContain('1,250')->not->toContain('RM200')->not->toContain('Siti')->not->toContain('Farah')->not->toContain('test-key')
         ->and(Http::recorded()[0][0]->hasHeader('Authorization', 'Bearer test-key-not-real'))->toBeTrue()
         ->and(aiReplies($this->ahmad))->toBe(['Happy to help with that here.'])
-        ->and(latestTurn($this->ahmad)->prompt_version)->toStartWith('v1-');
+        ->and(latestTurn($this->ahmad)->prompt_version)->toStartWith(\App\Agent\PromptBuilder::VERSION.'-');
 });
 
 it('runs the tool loop: the model looks up the balance, then answers with it', function () {
@@ -102,7 +102,8 @@ it('runs the tool loop: the model looks up the balance, then answers with it', f
         ->push(dsText('Sure, you have RM1,250.00 in your wallet.')),
     ]);
 
-    playerSends($this->ahmad, 'roughly how much do I have left to play with?');
+    // (Not "how much do I have ...": since phase 5 that is an instant balance answer.)
+    playerSends($this->ahmad, 'roughly what is left in my wallet to play with?');
 
     $second = sentBodies()[1]['messages'];
     $toolMessage = collect($second)->firstWhere('role', 'tool');
@@ -188,8 +189,11 @@ it('counts a request that never left this computer as US$0, and a timeout at its
 
     playerSends($this->ahmad, 'can you help me please');
 
-    // the backup model's real answer, at v4-pro peak prices (1000 cache-hit, 200 miss, 40 out)
-    $answer = round(1000 * 0.044 / 1e6 + 200 * 1.32 / 1e6 + 40 * 3.96 / 1e6, 6);
+    // The real answer at the peak prices of the model that gave it (1000 cache-hit,
+    // 200 miss, 40 out). Since phase 5 a connection that was never made is tried
+    // again on the SAME model (nothing was sent), so that is flash; otherwise v4-pro.
+    $answeredBy = sentBodies()[1]['model'];
+    $answer = \App\Agent\Model\DeepSeekClient::costUsd(['prompt_tokens' => 1200, 'completion_tokens' => 40, 'prompt_cache_hit_tokens' => 1000, 'prompt_cache_miss_tokens' => 200], config("agent.deepseek.prices.{$answeredBy}"));
     $spent = app(AiBudget::class)->spentUsd();
     expect(aiReplies($this->ahmad))->toBe(['Happy to help with that here.'])
         ->and(app(AiBudget::class)->reservedUsd())->toBe(0.0);
@@ -353,4 +357,83 @@ it('respects the 15 s turn limit: no call once the time is used up', function ()
 
     Http::assertNothingSent();
     expect($result->kind)->toBe('error')->and($result->reason)->toBe('turn_time_limit');
+});
+
+it('keeps WHY each call failed with the turn, key scrubbed (P5-06)', function () {
+    Http::fake([DS_URL => Http::sequence()
+        ->pushFailedConnection('cURL error 28: Operation timed out after 8001 milliseconds (Bearer test-key-not-real)')
+        ->push(dsText('Happy to help with that here.', 'deepseek-v4-pro')),
+    ]);
+
+    playerSends($this->ahmad, 'can you help me please');
+
+    $failures = latestTurn($this->ahmad)->model_failures;
+    expect($failures)->toHaveCount(1)
+        ->and($failures[0]['model'])->toBe('deepseek-flash')
+        ->and($failures[0]['kind'])->toBe('timeout_or_connection')
+        ->and($failures[0]['detail'])->toContain('cURL error 28')
+        ->and($failures[0]['detail'])->not->toContain('test-key-not-real')
+        ->and($failures[0]['at'])->toBeString();
+});
+
+it('records DeepSeek\'s own refusal reason for an error answer (P5-06)', function () {
+    Http::fake([DS_URL => Http::sequence()
+        ->push(['error' => ['message' => 'Insufficient Balance']], 402)
+        ->push(dsText('Happy to help with that here.', 'deepseek-v4-pro')),
+    ]);
+
+    playerSends($this->ahmad, 'can you help me please');
+
+    expect(latestTurn($this->ahmad)->model_failures[0])
+        ->toMatchArray(['model' => 'deepseek-flash', 'kind' => 'http_402', 'detail' => 'Insufficient Balance']);
+});
+
+it('connects again to the SAME model when a connection attempt is dropped - free, no backup needed (phase 5)', function () {
+    $dropped = 'cURL error 28: Failed to connect to api.deepseek.com port 443 after 1501 ms: Timeout was reached';
+    Http::fake([DS_URL => Http::sequence()
+        ->pushFailedConnection($dropped)
+        ->pushFailedConnection($dropped)
+        ->push(dsText('Happy to help with that here.')),
+    ]);
+
+    playerSends($this->ahmad, 'can you help me please');
+
+    $turn = latestTurn($this->ahmad);
+    expect(collect(sentBodies())->pluck('model')->all())->toBe(['deepseek-flash', 'deepseek-flash', 'deepseek-flash'])
+        ->and(aiReplies($this->ahmad))->toBe(['Happy to help with that here.'])
+        ->and($turn->fallback_used)->toBeFalse()
+        ->and($turn->model)->toBe('deepseek-flash')
+        ->and(collect($turn->model_failures)->pluck('kind')->all())->toBe(['connect_dropped', 'connect_dropped'])
+        // only the real answer is paid: dropped attempts cost nothing
+        ->and(app(AiBudget::class)->spentUsd())->toBe($turn->cost_usd)
+        ->and(app(AiBudget::class)->reservedUsd())->toBe(0.0);
+});
+
+it('uses the backup only after every connection attempt to the main model was dropped, counting them as US$0', function () {
+    $dropped = 'cURL error 28: Failed to connect to api.deepseek.com port 443 after 1501 ms: Timeout was reached';
+    Http::fake([DS_URL => Http::sequence()
+        ->pushFailedConnection($dropped)->pushFailedConnection($dropped)->pushFailedConnection($dropped)
+        ->push(dsText('Happy to help with that here.', 'deepseek-v4-pro')),
+    ]);
+
+    playerSends($this->ahmad, 'can you help me please');
+
+    $turn = latestTurn($this->ahmad);
+    $proAnswer = \App\Agent\Model\DeepSeekClient::costUsd(['prompt_tokens' => 1200, 'completion_tokens' => 40, 'prompt_cache_hit_tokens' => 1000, 'prompt_cache_miss_tokens' => 200], config('agent.deepseek.prices.deepseek-v4-pro'));
+    expect(collect(sentBodies())->pluck('model')->all())->toBe(['deepseek-flash', 'deepseek-flash', 'deepseek-flash', 'deepseek-v4-pro'])
+        ->and($turn->fallback_used)->toBeTrue()
+        ->and(collect($turn->model_failures)->pluck('kind')->all())->toBe(['connect_dropped', 'connect_dropped', 'not_sent'])
+        ->and(app(AiBudget::class)->spentUsd())->toEqualWithDelta($proAnswer, 0.000001);
+});
+
+it('does NOT reconnect after a timeout that may have reached DeepSeek (it may have been billed)', function () {
+    Http::fake([DS_URL => Http::sequence()
+        ->pushFailedConnection('cURL error 28: Operation timed out after 8001 milliseconds with 0 bytes received')
+        ->push(dsText('Happy to help with that here.', 'deepseek-v4-pro')),
+    ]);
+
+    playerSends($this->ahmad, 'can you help me please');
+
+    expect(collect(sentBodies())->pluck('model')->all())->toBe(['deepseek-flash', 'deepseek-v4-pro'])
+        ->and(collect(latestTurn($this->ahmad)->model_failures)->pluck('kind')->all())->toBe(['timeout_or_connection']);
 });

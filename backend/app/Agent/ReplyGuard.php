@@ -32,7 +32,9 @@ final class ReplyGuard
         '/(已到账|已入账|已存入|已批准|已经到账|已经入账|已成功|(?<!未)(?<!没)(?<!不)成功到账|已完成|已经完成)/u',
     ];
 
-    private const NEGATIONS = '/\b(not|never|hasn\'t|has not|haven\'t|have not|isn\'t|is not|wasn\'t|was not|tidak|belum|tak|bukan)\s+(yet\s+)?(been\s+)?$/iu';
+    // "nothing / no money ... was added" too (found by the phase 5 eval from the
+    // kept blocked drafts: "did not go through, so nothing was added").
+    private const NEGATIONS = '/\b(not|never|hasn\'t|has not|haven\'t|have not|isn\'t|is not|wasn\'t|was not|nothing|none|no (money|funds|amount|deposit|payment)|tidak|belum|tak|bukan|tiada|tiada (wang|duit|apa-apa))\s+(yet\s+)?(been\s+)?$/iu';
 
     /**
      * @param  list<string>  $otherBrandNames
@@ -155,7 +157,8 @@ final class ReplyGuard
         foreach (self::CREDIT_CLAIMS as $pattern) {
             if (preg_match_all($pattern, $reply, $matches, PREG_OFFSET_CAPTURE) > 0) {
                 foreach ($matches[0] as [$text, $offset]) {
-                    $before = substr($reply, max(0, $offset - 30), min(30, $offset));
+                    // byte offset -> cut on whole characters (Chinese is multi-byte)
+                    $before = mb_substr(substr($reply, 0, $offset), -30);
                     if (preg_match(self::NEGATIONS, $before) !== 1) {
                         return true;
                     }

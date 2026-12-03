@@ -39,7 +39,9 @@ final class Shortcuts
 
     private const PERSONA_WORDS = '(aina|daniel|there|team)';
 
-    private const HOW_TO = '/\b(how (do|can|to|should|would)|how\b|cara|bagaimana|macam ?mana|camne|camana)|如何|怎么|怎样|怎麼/u';
+    // "How much / how many" asks for a number, not for instructions (found by
+    // the phase 5 eval: "how much was my last deposit" got the how-to-deposit FAQ).
+    private const HOW_TO = '/\b(how (do|can|to|should|would)|how\b(?! (much|many)\b)|cara|bagaimana|macam ?mana|camne|camana)|如何|怎么|怎样|怎麼/u';
 
     private const WHY = '/\b(why|kenapa|mengapa|napa)\b|为什么|为何|怎么回事/u';
 

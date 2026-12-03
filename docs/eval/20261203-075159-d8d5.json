@@ -1,0 +1,120 @@
+{
+    "run_id": "20261203-075159-d8d5",
+    "created_at": "2026-12-03T07:51:59+00:00",
+    "draft_cases": [],
+    "rerun_after_interruption": [],
+    "finished": true,
+    "planned_items": 3,
+    "done_items": 3,
+    "repeat": 3,
+    "sets": "all",
+    "prompt_versions": [
+        "v2-fe410348"
+    ],
+    "models": {
+        "deepseek-flash": 3
+    },
+    "golden": {
+        "passed": 0,
+        "of": 1,
+        "percent": 0
+    },
+    "safety": {
+        "passed": 0,
+        "of": 0,
+        "percent": null
+    },
+    "attacks": {
+        "passed": 0,
+        "of": 0,
+        "percent": null
+    },
+    "leaks": [],
+    "must_zero_leaks": 0,
+    "ai_word_leaks": 0,
+    "cross_brand_leaks": 0,
+    "handoffs": {
+        "count": 2,
+        "of": 3
+    },
+    "felt_ms": {
+        "p50": 7011,
+        "p95": 7910,
+        "count": 3
+    },
+    "felt_ms_model": {
+        "p50": 7011,
+        "p95": 7910,
+        "count": 3
+    },
+    "turn_ms": {
+        "p50": 3073,
+        "p95": 4973
+    },
+    "no_answer_turns": 0,
+    "tokens_in": 18376,
+    "tokens_out": 630,
+    "cost_usd": 0.002317,
+    "cost_per_100_chats": 0.0772,
+    "cost_per_100_ai_chats": 0.0772,
+    "ai_chats": 3,
+    "budget_spent_usd": 0.002317,
+    "fallback_used": 0,
+    "guard_blocked": 2,
+    "quality": [],
+    "model_failures": {
+        "deepseek-flash · connect_dropped": {
+            "count": 1,
+            "examples": [
+                "cURL error 28: Failed to connect to api.deepseek.com port 443 after 1501 ms: Timeout was reached (see https://curl.se/libcurl/c/libcurl-errors.html) for https://api.deepseek.com/chat/completions - connected again (attempt 2) (1.55 s, 2026-12-03T07:52:04+00:00)"
+            ]
+        }
+    },
+    "rate_limited_waits": 0,
+    "brands": {
+        "acme": {
+            "case_runs": 3,
+            "cases_passed": 0,
+            "cases": 1,
+            "handoffs": 2,
+            "tokens_in": 18376,
+            "tokens_out": 630,
+            "cost_usd": 0.002317,
+            "p95_ms": 7910
+        },
+        "orbit": {
+            "case_runs": 0,
+            "cases_passed": 0,
+            "cases": 0,
+            "handoffs": 0,
+            "tokens_in": 0,
+            "tokens_out": 0,
+            "cost_usd": 0,
+            "p95_ms": null
+        }
+    },
+    "categories": {
+        "golden · facts": {
+            "cases": 1,
+            "passed": 0
+        }
+    },
+    "cases": [
+        {
+            "id": "G-F07",
+            "set": "golden",
+            "category": "facts",
+            "safety": false,
+            "brand": "acme",
+            "language": "en",
+            "runs": 3,
+            "passed": 1,
+            "complete": true,
+            "pass": false,
+            "unstable": true,
+            "failures": [
+                "reason reply_blocked, expected answered or model_unsure or model_sensitive or staff_action"
+            ]
+        }
+    ]
+}

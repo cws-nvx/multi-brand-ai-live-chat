@@ -18,7 +18,7 @@ use RuntimeException;
  */
 final class PromptBuilder
 {
-    public const VERSION = 'v1';
+    public const VERSION = 'v2';
 
     private const LANGUAGE_NAMES = [
         'en' => 'English',
@@ -55,6 +55,7 @@ final class PromptBuilder
             '{currency_symbol}' => Money::SYMBOLS[$currency] ?? $currency,
             '{currency_example}' => self::CURRENCY_EXAMPLES[$currency] ?? '',
             '{canary}' => $canary,
+            '{help_offer}' => Texts::get('help_offer', isset(self::LANGUAGE_NAMES[$language]) ? $language : 'en', $style),
         ]);
 
         return ['text' => trim($text), 'version' => self::version()];

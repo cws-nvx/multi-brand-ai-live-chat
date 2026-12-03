@@ -125,14 +125,14 @@ final class ChatService
         $player = User::query()->findOrFail($conversation->user_id);
         $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::user($conversation->tenant_id, $player->id),
             $this->presenter->forPlayer($message, $player));
-        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::staff($conversation->tenant_id),
+        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, $this->staffChannel($conversation),
             $this->presenter->forStaff($message));
     }
 
     /** Handoff alert with the two-line summary - staff channel only (silent for the player). */
     public function announceHandoff(Conversation $conversation): void
     {
-        $this->broadcast(ChatBroadcast::AI_HANDOFF_TRIGGERED, Channels::staff($conversation->tenant_id), [
+        $this->broadcast(ChatBroadcast::AI_HANDOFF_TRIGGERED, $this->staffChannel($conversation), [
             'conversation_id' => $conversation->id,
             'reason' => $conversation->handoff_reason,
             'reason_label' => HandoffReasons::label($conversation->handoff_reason),
@@ -209,7 +209,7 @@ final class ChatService
         $conversation->user_last_read_message_id = $message->id;
         $conversation->save();
 
-        $this->broadcast(ChatBroadcast::MESSAGE_READ, Channels::staff($conversation->tenant_id), [
+        $this->broadcast(ChatBroadcast::MESSAGE_READ, $this->staffChannel($conversation), [
             'conversation_id' => $conversation->id,
             'reader' => 'user',
             'last_read_message_id' => $message->id,
@@ -223,7 +223,7 @@ final class ChatService
             return;
         }
 
-        $this->broadcast(ChatBroadcast::CHAT_TYPING, Channels::staff($conversation->tenant_id), [
+        $this->broadcast(ChatBroadcast::CHAT_TYPING, $this->staffChannel($conversation), [
             'conversation_id' => $conversation->id,
             'who' => 'user',
             'name' => $player->name,
@@ -426,7 +426,7 @@ final class ChatService
         $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::user($conversation->tenant_id, $player->id),
             $this->presenter->forPlayer($message, $player));
 
-        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, Channels::staff($conversation->tenant_id),
+        $this->broadcast(ChatBroadcast::MESSAGE_CREATED, $this->staffChannel($conversation),
             $this->presenter->forStaff($message));
 
         $this->announceConversation($conversation);
@@ -443,7 +443,7 @@ final class ChatService
             ->when($conversation->staff_last_read_message_id, fn ($q, $id) => $q->where('id', '>', $id))
             ->count();
 
-        $this->broadcast(ChatBroadcast::CONVERSATION_UPDATED, Channels::staff($conversation->tenant_id),
+        $this->broadcast(ChatBroadcast::CONVERSATION_UPDATED, $this->staffChannel($conversation),
             $this->presenter->conversationForStaff($conversation, $last, $unread));
     }
 
@@ -453,8 +453,27 @@ final class ChatService
             ->delay(now()->addMinutes((int) config('chat.auto_close_minutes')));
     }
 
-    private function broadcast(string $type, string $channel, array $data): void
+    /**
+     * The brand's staff channel - or null for an eval chat (P5-03): eval chats
+     * are answered exactly like real ones, but staff are not shown them.
+     */
+    private function staffChannel(Conversation $conversation): ?string
     {
+        $isEval = $this->evalChats[$conversation->id]
+            ??= (bool) User::query()->whereKey($conversation->user_id)->value('is_eval');
+
+        return $isEval ? null : Channels::staff($conversation->tenant_id);
+    }
+
+    /** @var array<int, bool> conversation id => belongs to an eval player */
+    private array $evalChats = [];
+
+    private function broadcast(string $type, ?string $channel, array $data): void
+    {
+        if ($channel === null) {
+            return;
+        }
+
         broadcast(new ChatBroadcast($type, $channel, $data));
     }
 }

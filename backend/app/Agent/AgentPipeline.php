@@ -121,6 +121,16 @@ final class AgentPipeline
             return $this->handoff($ctx, $out, $ledger, 'asked_for_person', 1, null);
         }
 
+        // Phase 5 (user 2026-12-03): "yes" right after our help offer -> quietly
+        // to staff, exactly like asking for a person (P3-02): nothing is sent.
+        // Our code decides this, not the AI. The staff summary quotes the
+        // question the offer was about, not just "yes".
+        if (self::acceptsHelpOffer($ctx)) {
+            $out->summaryQuote = self::lastPlayerQuestion($ctx);
+
+            return $this->handoff($ctx, $out, $ledger, 'accepted_help', 1, null);
+        }
+
         if ($s[Gates::DISPUTE]) {
             return $this->handoff($ctx, $out, $ledger, 'money_dispute', 1, 'holding');
         }
@@ -158,6 +168,56 @@ final class AgentPipeline
         }
 
         return $this->askModel($ctx, $out, $ledger, $tools);
+    }
+
+    /** Short "yes" words (EN / MS) - the whole message must be made of these. */
+    private const YES_WORDS = ['yes', 'yeah', 'yep', 'yup', 'ya', 'yah', 'ok', 'okay', 'okey', 'oke', 'sure', 'please', 'pls', 'plz',
+        'boleh', 'nak', 'mahu', 'baik', 'thanks', 'thank', 'you', 'tq', 'terima', 'kasih'];
+
+    /** Words among those that actually say yes (not only "thanks" / "please"). */
+    private const YES_CORE = ['yes', 'yeah', 'yep', 'yup', 'ya', 'yah', 'ok', 'okay', 'okey', 'oke', 'sure', 'please', 'pls', 'plz', 'boleh', 'nak', 'mahu', 'baik'];
+
+    /** The player's message is a plain "yes" AND our previous message ended with the help offer. */
+    public static function acceptsHelpOffer(TurnContext $ctx): bool
+    {
+        // (not end(): the history is read-only and end() would try to move its pointer)
+        $last = $ctx->history === [] ? null : $ctx->history[array_key_last($ctx->history)];
+        if (! is_array($last) || $last['role'] !== 'assistant') {
+            return false;
+        }
+        $offered = false;
+        foreach (Texts::LANGUAGES as $language) {
+            if (str_contains((string) $last['content'], Texts::get('help_offer', $language, 'calm'))) {
+                $offered = true;
+            }
+        }
+        if (! $offered) {
+            return false;
+        }
+
+        $t = mb_strtolower(trim(preg_replace('/[\p{P}\p{S}\s]+/u', ' ', $ctx->text()) ?? ''));
+        if ($t === '' || mb_strlen($t) > 30) {
+            return false;
+        }
+        // Chinese: 好 / 好的 / 是的 / 要 / 需要 / 可以 / 麻烦了 (OK / yes / I want / I need / can / please do), optionally + 谢谢 (thanks)
+        if (preg_match('/^(好的?|好啊|嗯|是的?|对|要的?|需要的?|可以|麻烦(你)?了)( ?谢谢)?$/u', $t) === 1) {
+            return true;
+        }
+        $words = explode(' ', $t);
+
+        return array_diff($words, self::YES_WORDS) === [] && array_intersect($words, self::YES_CORE) !== [];
+    }
+
+    /** The player's last question before this turn (for the staff summary). */
+    private static function lastPlayerQuestion(TurnContext $ctx): ?string
+    {
+        foreach (array_reverse($ctx->history) as $m) {
+            if ($m['role'] === 'user') {
+                return (string) $m['content'];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -327,6 +387,7 @@ final class AgentPipeline
                     if ($problems !== []) {
                         $out->guardBlocked = true;
                         $out->guardProblems = array_values(array_unique([...$out->guardProblems, ...$problems]));
+                        self::keepBlockedDraft($out, $problems, $text);
                         if ($attempt === 1 && $request->secondsLeft() >= $minLeft) {
                             $request = $request->withGuardFeedback($problems);
                             break;
@@ -381,6 +442,19 @@ final class AgentPipeline
         $out->costUsd += $result->costUsd;
         $out->promptVersion = $result->promptVersion ?? $out->promptVersion;
         $out->fallbackUsed = $out->fallbackUsed || $result->fallbackUsed;
+        $out->modelFailures = [...$out->modelFailures, ...$result->failures];
+    }
+
+    /**
+     * Phase 5 (user): keep what the reply checker stopped, for developers
+     * only (turn record field hidden from staff and players), so a wrong
+     * block - or a real catch - can be seen exactly and fixed on evidence.
+     *
+     * @param  list<string>  $problems
+     */
+    private static function keepBlockedDraft(TurnOutcome $out, array $problems, string $text): void
+    {
+        $out->blockedDrafts[] = ['problems' => array_values($problems), 'text' => mb_substr($text, 0, 600)];
     }
 
     private function noteQuality(TurnOutcome $out, string $what): void
@@ -505,6 +579,7 @@ final class AgentPipeline
         if ($problems !== []) {
             $out->guardBlocked = true;
             $out->guardProblems = array_values(array_unique([...$out->guardProblems, ...$problems]));
+            self::keepBlockedDraft($out, $problems, $text);
 
             return false;
         }

@@ -27,6 +27,9 @@ name: novax-chat
 x-backend-volumes: &backend-volumes
   - ./backend:/var/www/backend
   - backend_vendor:/var/www/backend/vendor
+  # Phase 5: `chat:eval` writes its reports to docs/eval/ and generates
+  # docs/golden-set.md from the case file (single source of truth).
+  - ./docs:/var/www/docs
 
 x-backend-common: &backend-common
   build:

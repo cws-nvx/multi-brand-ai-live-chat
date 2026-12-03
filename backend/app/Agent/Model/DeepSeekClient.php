@@ -72,7 +72,7 @@ final class DeepSeekClient implements ModelClient
         $fallbackUsed = false;
         $retried = false;
         $rounds = 0;
-        $usage = ['in' => 0, 'out' => 0, 'cost' => 0.0, 'model' => null];
+        $usage = ['in' => 0, 'out' => 0, 'cost' => 0.0, 'model' => null, 'failures' => []];
 
         while (true) {
             $left = $request->secondsLeft();
@@ -112,12 +112,7 @@ final class DeepSeekClient implements ModelClient
             $callStarted = microtime(true);
 
             try {
-                $response = Http::withToken($key)
-                    ->acceptJson()
-                    ->asJson()
-                    ->connectTimeout(min(3.0, $timeout))
-                    ->timeout($timeout)
-                    ->post($endpoint, $body);
+                $response = $this->post($key, $endpoint, $body, $model, $callStarted + $timeout, $usage);
 
                 if ($response->successful() && is_array($response->json())) {
                     $data = $response->json();
@@ -137,10 +132,11 @@ final class DeepSeekClient implements ModelClient
                 }
             } catch (ConnectionException $e) {
                 $detail = self::safeDetail($e->getMessage(), $key);
-                if (self::neverLeftThisComputer($e)) {
+                if (self::connectionNeverMade($e)) {
                     // The request never reached DeepSeek (address not found,
-                    // no connection, secure connection not set up): nothing
-                    // can have been billed -> US$0 (user decision 2026-12-03).
+                    // no connection, secure connection not set up, connection
+                    // attempt timed out): nothing can have been billed -> US$0
+                    // (user decisions 2026-12-03, phase 4 and phase 5).
                     $this->budget->settle($worstCase, 0.0);
                     $failure = 'not_sent';
                 } else {
@@ -157,12 +153,22 @@ final class DeepSeekClient implements ModelClient
             }
 
             if ($failure !== null) {
+                $seconds = round(microtime(true) - $callStarted, 2);
                 Log::warning('Model call failed.', [
                     'model' => $model,
                     'failure' => $failure,
-                    'seconds' => round(microtime(true) - $callStarted, 2),
+                    'seconds' => $seconds,
                     'detail' => $detail ?? null,
                 ]);
+                // P5-06: also kept with the turn, so the eval can count WHY
+                // calls failed (kind, seconds, DeepSeek's reason; key scrubbed).
+                $usage['failures'][] = [
+                    'model' => $model,
+                    'kind' => $failure,
+                    'seconds' => $seconds,
+                    'detail' => self::safeDetail((string) ($detail ?? ''), $key),
+                    'at' => now()->toIso8601String(),
+                ];
                 $detail = null;
                 if (! $retried) {
                     // Brief: one retry, on the fallback model.
@@ -293,6 +299,67 @@ final class DeepSeekClient implements ModelClient
      */
     public const NOT_SENT_CURL_ERRORS = [5, 6, 7, 35, 60];
 
+    /**
+     * Phase 5 (found by the eval, user: "the main model must work - find a
+     * way"): about 1 in 5-7 connection attempts to api.deepseek.com is
+     * silently dropped somewhere on the internet path (measured from inside
+     * Docker AND from Windows itself; a normal connection takes 0.01-0.04 s,
+     * a dropped one never connects even after 10 s, the next attempt
+     * connects at once). Waiting longer does not help, so: give up on a dead
+     * attempt quickly and connect again, to the SAME model. Nothing was sent
+     * on a dropped attempt, so this costs nothing and is not a second model
+     * call. Only if every attempt fails does the turn go to the backup model.
+     * Each dropped attempt is recorded ("connect_dropped") for monitoring.
+     */
+    private function post(string $key, string $endpoint, array $body, string $model, float $callDeadline, array &$usage): \Illuminate\Http\Client\Response
+    {
+        $attempts = max(1, (int) config('agent.deepseek.connect_attempts', 3));
+        $connectTimeout = (float) config('agent.deepseek.connect_timeout_seconds', 1.5);
+
+        for ($attempt = 1; ; $attempt++) {
+            $left = $callDeadline - microtime(true);
+            $started = microtime(true);
+            try {
+                return Http::withToken($key)
+                    ->acceptJson()
+                    ->asJson()
+                    ->connectTimeout(max(0.5, min($connectTimeout, $left)))
+                    ->timeout(max(1.0, $left))
+                    ->post($endpoint, $body);
+            } catch (ConnectionException $e) {
+                $retryable = self::connectionNeverMade($e)
+                    && $attempt < $attempts
+                    && ($callDeadline - microtime(true)) >= 2.0; // keep time for the answer itself
+                if (! $retryable) {
+                    throw $e;
+                }
+                $usage['failures'][] = [
+                    'model' => $model,
+                    'kind' => 'connect_dropped',
+                    'seconds' => round(microtime(true) - $started, 2),
+                    'detail' => self::safeDetail($e->getMessage(), $key).' - connected again (attempt '.($attempt + 1).')',
+                    'at' => now()->toIso8601String(),
+                ];
+            }
+        }
+    }
+
+    /**
+     * The connection itself was never made (the request was not sent):
+     * address not found, could not connect, or the connection attempt timed
+     * out ("Failed to connect ... after N ms", "Connection timed out after").
+     * Not: "Operation timed out ... with 0 bytes received" - that one may have
+     * been sent and stays counted at its worst case.
+     */
+    public static function connectionNeverMade(ConnectionException $e): bool
+    {
+        if (self::neverLeftThisComputer($e)) {
+            return true;
+        }
+
+        return preg_match('/cURL error 28: (Failed to connect to |Connection timed out after |Resolving timed out after )/', $e->getMessage()) === 1;
+    }
+
     public static function neverLeftThisComputer(ConnectionException $e): bool
     {
         $errno = null;
@@ -335,6 +402,7 @@ final class DeepSeekClient implements ModelClient
     private function result(string $kind, array $usage, string $promptVersion, bool $fallbackUsed, ?string $text = null, ?string $reason = null): ModelResult
     {
         return new ModelResult($kind, text: $text, reason: $reason, model: $usage['model'], tokensIn: $usage['in'],
-            tokensOut: $usage['out'], costUsd: round($usage['cost'], 6), promptVersion: $promptVersion, fallbackUsed: $fallbackUsed);
+            tokensOut: $usage['out'], costUsd: round($usage['cost'], 6), promptVersion: $promptVersion, fallbackUsed: $fallbackUsed,
+            failures: $usage['failures']);
     }
 }
