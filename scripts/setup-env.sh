@@ -32,4 +32,4 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$EXAMPLE" | tr -d '\r' > "$TARGET"
 
 echo "Created .env with a new APP_KEY and DB_PASSWORD."
-echo "Values were not printed. Pusher and DeepSeek keys stay empty until those phases."
+echo "Values were not printed. Pusher and DeepSeek keys stay empty until you add them (README, 'Keys')."

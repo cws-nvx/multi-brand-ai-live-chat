@@ -41,4 +41,4 @@ $content = $content -replace "`r`n", "`n"
 [System.IO.File]::WriteAllText($target, $content, (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host "Created .env with a new APP_KEY and DB_PASSWORD." -ForegroundColor Green
-Write-Host "Values were not printed. Pusher and DeepSeek keys stay empty until those phases."
+Write-Host "Values were not printed. Pusher and DeepSeek keys stay empty until you add them (README, 'Keys')."

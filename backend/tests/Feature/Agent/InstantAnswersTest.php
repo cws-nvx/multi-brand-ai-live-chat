@@ -157,6 +157,36 @@ it('does not let generic words like "what is" pick an FAQ answer (found in phase
         ->and(latestTurn($ahmad)->route)->not->toBe('shortcut');
 });
 
+// Found in the fresh-clone check (2026-12-07): a keyword phrase matched when its
+// words appeared ANYWHERE - "pay in" matched "games PAY out" + "explain IN detail",
+// so a question about game payouts got the deposit instructions.
+it('does not match a keyword phrase whose words are scattered across the sentence', function () {
+    $ahmad = seededUser('ahmad@acme.test');
+    playerSends($ahmad, 'Can you explain in detail how your company decides which games pay out more?');
+
+    // Never the deposit steps; the word "games" now picks the general "what can I do
+    // here" answer - a polite redirect to what the assistant can help with.
+    expect(implode(' ', aiReplies($ahmad)))->not->toContain('Go to Wallet')
+        ->and(implode(' ', aiReplies($ahmad)))->toContain('Here I can help you with your account');
+});
+
+it('still matches a keyword phrase whose words are close together and in order', function (string $question, string $expected) {
+    $nurul = seededUser('nurul@orbit.test');
+    playerSends($nurul, $question);
+
+    expect(aiReplies($nurul)[0] ?? '')->toContain($expected);
+})->with([
+    'phrase as written' => ['how can I pay in by bank transfer?', 'Go to Wallet'],
+    'two words in between (the most allowed)' => ['how do I top my wallet up?', 'Go to Wallet'],
+]);
+
+it('does not match when three or more words come between the phrase words', function () {
+    $nurul = seededUser('nurul@orbit.test');
+    playerSends($nurul, 'how do I top my family wallet up?'); // "top ... up": exactly 3 words between (my, family, wallet)
+
+    expect(implode(' ', aiReplies($nurul)))->not->toContain('Go to Wallet');
+});
+
 it('answers staff-only FAQ topics, then goes quietly to staff without an extra line', function () {
     $ahmad = seededUser('ahmad@acme.test');
     playerSends($ahmad, 'how do I change my phone number?');

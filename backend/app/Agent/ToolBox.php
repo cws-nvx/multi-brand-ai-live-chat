@@ -256,16 +256,17 @@ final class ToolBox
     private static function contains(string $text, string $keyword): bool
     {
         // Latin keywords must match whole words ("id" must not match "did").
-        // A phrase matches when all its words are there, in any order, so
-        // "change phone" matches "change my phone number".
+        // A phrase matches when its words come IN ORDER and CLOSE TOGETHER -
+        // at most 2 other words in between - so "change phone" matches
+        // "change my phone number". (Found in the fresh-clone check
+        // 2026-12-07: "anywhere, any order" let "pay in" match "games PAY out
+        // ... explain IN detail" and a game question got deposit steps.)
         if (preg_match('/^[a-z0-9 \'-]+$/', $keyword) === 1) {
-            foreach (explode(' ', $keyword) as $word) {
-                if ($word !== '' && preg_match('/(?<![a-z0-9])'.preg_quote($word, '/').'(?![a-z0-9])/u', $text) !== 1) {
-                    return false;
-                }
-            }
+            $words = array_values(array_filter(explode(' ', $keyword), fn ($w) => $w !== ''));
+            $gap = '(?:[^a-z0-9]+[a-z0-9\'-]+){0,2}[^a-z0-9]+'; // up to 2 words between
+            $pattern = '(?<![a-z0-9])'.implode('(?![a-z0-9])'.$gap, array_map(fn ($w) => preg_quote($w, '/'), $words)).'(?![a-z0-9])';
 
-            return true;
+            return preg_match('/'.$pattern.'/u', $text) === 1;
         }
 
         return str_contains($text, $keyword);

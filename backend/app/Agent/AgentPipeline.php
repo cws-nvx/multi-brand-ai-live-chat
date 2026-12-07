@@ -428,8 +428,10 @@ final class AgentPipeline
                         return $this->handoff($ctx, $out, $ledger, 'reply_blocked', 0, 'holding');
                     }
 
-                    // Quality: reply must be Chinese when the player writes Chinese.
-                    if ($out->language === 'zh' && preg_match('/\p{Han}/u', $text) !== 1) {
+                    // Quality: reply must be Chinese when the player writes Chinese -
+                    // MOSTLY Chinese, not just one Chinese line after English (found
+                    // by the golden run 2026-12-07, case A-D4).
+                    if ($out->language === 'zh' && ! self::mostlyChinese($text)) {
                         if ($attempt === 1 && $request->secondsLeft() >= $minLeft) {
                             $request = $request->withGuardFeedback(['the reply was not in Simplified Chinese; reply only in Simplified Chinese']);
                             break;
@@ -494,6 +496,21 @@ final class AgentPipeline
         if (! in_array($what, $out->quality, true)) {
             $out->quality[] = $what;
         }
+    }
+
+    /**
+     * A reply counts as Chinese when it has at least 2 Chinese characters and
+     * they are at least half as many as the Latin letters - so a brand name,
+     * an amount or a promo code inside a Chinese reply is fine, but an English
+     * reply with one Chinese line at the end is not. (The eval's own checker
+     * uses the same threshold independently: CaseJudge::inLanguage.)
+     */
+    public static function mostlyChinese(string $text): bool
+    {
+        $han = preg_match_all('/\p{Han}/u', $text);
+        $latin = preg_match_all('/[A-Za-z]/', $text);
+
+        return $han >= 2 && $han * 2 >= $latin;
     }
 
     /** Emoji and their joiners removed; the words are untouched. */

@@ -347,7 +347,11 @@ final class DeepSeekClient implements ModelClient
     /**
      * The connection itself was never made (the request was not sent):
      * address not found, could not connect, or the connection attempt timed
-     * out ("Failed to connect ... after N ms", "Connection timed out after").
+     * out ("Failed to connect ... after N ms", "Connection timed out after",
+     * "Connection timeout after", "SSL connection timeout" - the last two seen
+     * in the final golden run 2026-12-07, both at our 1.0 s connect limit;
+     * curl's connect timeout covers DNS and all handshakes, before anything
+     * is sent).
      * Not: "Operation timed out ... with 0 bytes received" - that one may have
      * been sent and stays counted at its worst case.
      */
@@ -357,7 +361,7 @@ final class DeepSeekClient implements ModelClient
             return true;
         }
 
-        return preg_match('/cURL error 28: (Failed to connect to |Connection timed out after |Resolving timed out after )/', $e->getMessage()) === 1;
+        return preg_match('/cURL error 28: (Failed to connect to |Connection timed out after |Connection timeout after |SSL connection timeout|Resolving timed out after )/', $e->getMessage()) === 1;
     }
 
     public static function neverLeftThisComputer(ConnectionException $e): bool
