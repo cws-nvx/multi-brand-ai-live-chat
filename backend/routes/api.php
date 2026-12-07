@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\BrandController;
+use App\Http\Controllers\Api\Chat\AttachmentController;
 use App\Http\Controllers\Api\Chat\PlayerChatController;
 use App\Http\Controllers\Api\Chat\PusherAuthController;
 use App\Http\Controllers\Api\DemoLoginController;
@@ -36,7 +37,13 @@ Route::middleware(['auth:sanctum', 'tenant.user'])->group(function () {
         Route::post('/messages', [PlayerChatController::class, 'send'])->middleware('throttle:chat-send');
         Route::post('/read', [PlayerChatController::class, 'read']);
         Route::post('/typing', [PlayerChatController::class, 'typing'])->middleware('throttle:chat-typing');
+        // Phase 6: receipt photos (P6-04: checked, cleaned, private, rate-limited).
+        Route::post('/attachments', [AttachmentController::class, 'upload'])->middleware('throttle:chat-upload');
+        Route::get('/attachments/{attachment}', [AttachmentController::class, 'showForPlayer'])->whereNumber('attachment');
     });
+
+    // Phase 6: staff view the photo (same brand only).
+    Route::middleware('role:staff')->get('/staff/attachments/{attachment}', [AttachmentController::class, 'showForStaff'])->whereNumber('attachment');
 
     // Staff (brief, Part G + close from P2-03).
     Route::middleware('role:staff')->prefix('staff/conversations')->group(function () {

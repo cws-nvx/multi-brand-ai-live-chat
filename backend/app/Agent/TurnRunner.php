@@ -4,6 +4,7 @@ namespace App\Agent;
 
 use App\Chat\ChatService;
 use App\Models\AiTurn;
+use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\ConversationEvent;
 use App\Models\Message;
@@ -181,7 +182,8 @@ final class TurnRunner
             mode: $mode,
             conversation: $conversation,
             player: $player,
-            texts: $messages->pluck('body')->all(),
+            // Phase 6: photo messages are not words - the assistant never sees them.
+            texts: $messages->where('kind', '!=', Message::KIND_IMAGE)->pluck('body')->values()->all(),
             secretHiddenInTurn: $messages->contains(fn (Message $m) => in_array($m->id, $hiddenIds, true)),
             history: $history,
             aiEnabled: (bool) ($settings?->ai_enabled),
@@ -196,6 +198,11 @@ final class TurnRunner
             staffReplied: $conversation->assigned_staff_id !== null,
             modelMain: (string) ($settings?->model_main ?? 'deepseek-flash'),
             modelFallback: (string) ($settings?->model_fallback ?? 'deepseek-v4-pro'),
+            // Only touch the attachments table when the turn really has a photo
+            // (text chats never depend on it - safe even before its migration).
+            images: ($imageIds = $messages->where('kind', Message::KIND_IMAGE)->pluck('id'))->isEmpty()
+                ? []
+                : Attachment::query()->whereIn('message_id', $imageIds)->orderBy('id')->get()->all(),
         );
     }
 
@@ -229,6 +236,17 @@ final class TurnRunner
                 return ['conversation' => $conversation, 'messages' => [], 'handoffAlert' => false];
             }
 
+            // Phase 6: keep each receipt reading with its photo (staff only).
+            foreach ($outcome->receiptReadings as $reading) {
+                $attachment = Attachment::query()->find($reading['attachment_id']);
+                if ($attachment !== null) {
+                    $attachment->reading_status = $reading['status'];
+                    $attachment->reading = ['fields' => $reading['fields'], 'match' => $reading['match'], 'summary' => $reading['summary']];
+                    $attachment->read_at = now();
+                    $attachment->save();
+                }
+            }
+
             $stored = [];
             foreach ($outcome->replies as $reply) {
                 $stored[] = $this->chat->storeAutomatic($conversation, $reply['kind'], $reply['text']);
@@ -246,7 +264,7 @@ final class TurnRunner
                     $conversation->status = Conversation::HANDED_OFF;
                     $conversation->priority = max($conversation->priority, $outcome->priority);
                     $conversation->handoff_reason = $outcome->reason;
-                    $conversation->handoff_summary = HandoffSummary::build($outcome->reason ?? 'agent_error', $outcome->language, $ctx->brandName, $lastText, $ctx->player);
+                    $conversation->handoff_summary = HandoffSummary::build($outcome->reason ?? 'agent_error', $outcome->language, $ctx->brandName, $lastText, $ctx->player, $outcome->summaryLine2);
                     $conversation->waiting_since ??= $messages->first()->created_at;
                     $this->chat->recordEvent($conversation, ConversationEvent::HANDOFF, 'ai', null, [
                         'reason' => $outcome->reason,
@@ -262,7 +280,7 @@ final class TurnRunner
                 // Still with staff, but something more serious came up.
                 $conversation->priority = $outcome->priority;
                 $conversation->handoff_reason = $outcome->reason;
-                $conversation->handoff_summary = HandoffSummary::build($outcome->reason ?? 'agent_error', $outcome->language, $ctx->brandName, $lastText, $ctx->player);
+                $conversation->handoff_summary = HandoffSummary::build($outcome->reason ?? 'agent_error', $outcome->language, $ctx->brandName, $lastText, $ctx->player, $outcome->summaryLine2);
                 $this->chat->recordEvent($conversation, ConversationEvent::PRIORITY_RAISED, 'ai', null, [
                     'reason' => $outcome->reason,
                     'priority' => $conversation->priority,

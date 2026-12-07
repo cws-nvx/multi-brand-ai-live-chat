@@ -34,6 +34,9 @@ class Message extends Model
 
     public const KIND_FIXED = 'fixed_reply';
 
+    /** Phase 6: a player's receipt photo (the file is an Attachment; body is a short label). */
+    public const KIND_IMAGE = 'image';
+
     protected static function booted(): void
     {
         static::updating(fn () => throw new LogicException('Messages are append-only and cannot be edited.'));

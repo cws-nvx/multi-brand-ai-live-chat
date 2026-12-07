@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flagLabel, replyHint, routeLabel, splitQueue, summaryLines, tabOf, waitingForStaff } from '../app/utils/staff'
+import { flagLabel, receiptFieldText, replyHint, routeLabel, splitQueue, summaryLines, tabOf, waitingForStaff } from '../app/utils/staff'
 
 describe('staff queue tabs (R2-08)', () => {
   const queue = [
@@ -44,5 +44,17 @@ describe('labels and hints', () => {
     expect(summaryLines('Money dispute · MS · ACME\n"pulangkan duit" · last withdrawal RM300.00 under review'))
       .toEqual(['Money dispute · MS · ACME', '"pulangkan duit" · last withdrawal RM300.00 under review'])
     expect(summaryLines(null)).toEqual([])
+  })
+})
+
+describe('receiptFieldText (phase 6)', () => {
+  it('shows amounts with the brand currency, and never guesses', () => {
+    expect(receiptFieldText({ state: 'ok', minor: 125000, currency: 'MYR' }, 'amount')).toBe('RM1,250.00')
+    expect(receiptFieldText({ state: 'ok', minor: 8000, currency: 'SGD' }, 'amount')).toBe('S$80.00')
+    expect(receiptFieldText({ state: 'ok', minor: 8000, currency: null }, 'amount')).toBe('80.00 (currency not shown)')
+    expect(receiptFieldText({ state: 'unclear', minor: null }, 'amount')).toBe('unclear')
+    expect(receiptFieldText({ state: 'missing' })).toBe('not found')
+    expect(receiptFieldText(null)).toBe('not found')
+    expect(receiptFieldText({ state: 'ok', value: '2026-12-01' })).toBe('2026-12-01')
   })
 })

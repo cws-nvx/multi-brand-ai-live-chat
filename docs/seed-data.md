@@ -108,3 +108,6 @@ FAQ `keywords` (search hints such as "WD", "topup", "bank transfer", "没到账"
 | This message is too long. | Mesej ini terlalu panjang. → *This message is too long.* | 这条消息太长了。 → *This message is too long.* |
 | You are sending messages too fast. Please wait a moment. | Anda menghantar mesej terlalu cepat. Sila tunggu sebentar. → *You send messages too fast. Please wait a moment.* | 您发送消息太快了，请稍候。 → *You send messages too fast, please wait.* |
 | Could not load the chat. Please refresh the page. | Perbualan tidak dapat dimuatkan. Sila muat semula halaman. → *The conversation cannot be loaded. Please reload the page.* | 无法加载对话，请刷新页面。 → *Unable to load conversation, please refresh page.* |
+| Send a photo (e.g. a receipt) *(phase 6)* | Hantar foto (cth. resit) → *Send photo (e.g. receipt)* | 发送照片（例如收据） → *Send photo (for example a receipt)* |
+| Photo *(phase 6)* | Foto → *Photo* | 照片 → *Photo* |
+| Only JPEG, PNG or WebP photos up to 5 MB can be sent. *(phase 6)* | Hanya foto JPEG, PNG atau WebP sehingga 5 MB boleh dihantar. → *Only JPEG, PNG or WebP photos up to 5 MB can be sent.* | 仅可发送5 MB以内的JPEG、PNG或WebP照片。 → *Only JPEG, PNG or WebP photos within 5 MB can be sent.* |

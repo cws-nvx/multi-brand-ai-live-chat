@@ -47,5 +47,14 @@ return [
     'max_silent_timeouts' => 2,
 
     // Default number of runs per case (P5-07: pass = every run passes).
+    // For the receipt eval: the number of DeepSeek passes (R5).
     'repeat' => 3,
+
+    // Phase 6 receipt eval (`chat:eval --set=receipts`): the dummy pictures
+    // (made by scripts/receipts/generate.py) and the expected cost of one
+    // DeepSeek picture reading (documented maximum 1,024 tokens per image
+    // + the instructions; used for the estimate only - every call is still
+    // reserved at its worst case against the cap).
+    'receipts_path' => resource_path('eval/receipts'),
+    'receipt_picture_cost_usd' => 0.0006,
 ];

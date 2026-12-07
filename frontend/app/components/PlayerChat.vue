@@ -15,7 +15,23 @@ const props = defineProps<{
 }>()
 
 const chat = usePlayerChat(props.brandId, props.me)
+const images = useImages(props.brandId, 'player')
+const photoInput = ref<HTMLInputElement | null>(null)
 const draft = ref('')
+
+// Phase 6: fetch each photo (with the login token) once it is in the list.
+watch(() => chat.messages.value.map((m) => m.image?.id).filter((id): id is number => !!id), (ids) => {
+  ids.forEach((id) => images.load(id))
+}, { immediate: true })
+
+async function onPhotoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // the same photo can be picked again
+  if (!file) return
+  await chat.sendPhoto(file)
+  await scrollToBottom()
+}
 const listEl = ref<HTMLElement | null>(null)
 const maxLength = 2000
 
@@ -132,8 +148,18 @@ function statusLabel(m: PlayerMessage): string {
         </div>
         <div v-else class="msg" :class="row.message.sender">
           <p v-if="row.message.sender === 'brand'" class="who">{{ row.message.sender_name }}</p>
+          <!-- Phase 6: a photo (local preview while sending, then the stored copy). -->
+          <template v-if="row.message.image || row.message.localPreview">
+            <img
+              v-if="row.message.localPreview || images.urls.value[row.message.image!.id]"
+              class="photo"
+              :src="row.message.localPreview ?? images.urls.value[row.message.image!.id]"
+              :alt="L('photo')"
+            >
+            <p v-else class="body">📷 {{ L('photo') }}</p>
+          </template>
           <!-- Text is rendered as text, never as HTML (P2-12). -->
-          <p class="body">{{ row.message.body }}</p>
+          <p v-else class="body">{{ row.message.body }}</p>
           <p class="meta">
             <span>{{ timeOf(row.message.created_at) }}</span>
             <template v-if="row.message.sender === 'user'">
@@ -148,6 +174,14 @@ function statusLabel(m: PlayerMessage): string {
     </div>
 
     <form class="composer" @submit.prevent="submit">
+      <input
+        ref="photoInput"
+        class="hidden"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        @change="onPhotoPicked"
+      >
+      <button class="attach" type="button" :title="L('sendPhoto')" :aria-label="L('sendPhoto')" @click="photoInput?.click()">📷</button>
       <textarea
         v-model="draft"
         rows="2"
@@ -193,4 +227,7 @@ textarea {
 textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .send { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 12px; border: 0; background: var(--brand); color: #fff; cursor: pointer; }
 .send:disabled { opacity: .5; cursor: default; }
+.hidden { display: none; }
+.attach { font-size: 20px; line-height: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+.photo { display: block; max-width: 220px; max-height: 260px; border-radius: 10px; object-fit: cover; }
 </style>

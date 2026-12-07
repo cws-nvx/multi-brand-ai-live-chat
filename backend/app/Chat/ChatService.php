@@ -7,6 +7,7 @@ use App\Agent\Jobs\ProcessTurn;
 use App\Agent\SecretMasker;
 use App\Chat\Exceptions\ConversationClosed;
 use App\Chat\Jobs\AutoCloseIfIdle;
+use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\ConversationEvent;
 use App\Models\Message;
@@ -14,6 +15,8 @@ use App\Models\User;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Everything that changes a chat: player messages, staff replies, closing,
@@ -68,6 +71,75 @@ final class ChatService
 
         return ['message' => $message, 'created' => true];
     }
+
+    /**
+     * Phase 6 (P6-01…06): a receipt photo from the player. The CLEANED copy
+     * (see ImageCleaner) is written to the private disk first; then the photo
+     * message and its attachment row are saved together; then it is
+     * announced and answered exactly like a text message (same turn rules).
+     *
+     * @param  array{bytes: string, width: int, height: int, sha256: string}  $clean
+     * @return array{message: Message, attachment: Attachment, created: bool}
+     */
+    public function playerSendImage(User $player, array $clean, ?string $clientMessageId): array
+    {
+        if ($clientMessageId !== null && ($existing = $this->findByClientId($player->id, $clientMessageId))) {
+            return ['message' => $existing, 'attachment' => Attachment::query()->where('message_id', $existing->id)->firstOrFail(), 'created' => false];
+        }
+
+        $disk = Storage::disk((string) config('receipts.disk'));
+        $path = sprintf('%s/%s/%s/%s.jpg', config('receipts.directory'), $player->tenant_id, now()->format('Y/m'), Str::uuid());
+        $disk->put($path, $clean['bytes']);
+
+        try {
+            [$message, $attachment, $conversation] = DB::transaction(function () use ($player, $clean, $clientMessageId, $path) {
+                [$conversation] = $this->currentOrNewConversation($player);
+                $conversation = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail();
+
+                $message = Message::create([
+                    'conversation_id' => $conversation->id,
+                    'sender_type' => Message::FROM_USER,
+                    'sender_user_id' => $player->id,
+                    'kind' => Message::KIND_IMAGE,
+                    'body' => self::IMAGE_LABEL,
+                    'client_message_id' => $clientMessageId,
+                ])->refresh();
+
+                $attachment = Attachment::create([
+                    'conversation_id' => $conversation->id,
+                    'message_id' => $message->id,
+                    'uploader_user_id' => $player->id,
+                    'path' => $path,
+                    'mime' => 'image/jpeg',
+                    'width' => $clean['width'],
+                    'height' => $clean['height'],
+                    'bytes' => strlen($clean['bytes']),
+                    'sha256' => $clean['sha256'],
+                ]);
+
+                $conversation->last_message_at = $message->created_at;
+                $conversation->waiting_since ??= $message->created_at;
+                $conversation->save();
+
+                return [$message, $attachment, $conversation];
+            });
+        } catch (\Throwable $e) {
+            $disk->delete($path); // our own just-written copy: nothing points to it
+            throw $e;
+        }
+
+        $this->announceMessage($message, $conversation, $player);
+
+        ProcessTurn::dispatch($conversation->tenant_id, $conversation->id, $message->id)
+            ->onConnection(config('agent.queue_connection'))
+            ->onQueue(config('agent.queue'))
+            ->delay(now()->addSeconds((int) config('agent.turn_collect_seconds')));
+
+        return ['message' => $message, 'attachment' => $attachment, 'created' => true];
+    }
+
+    /** What a photo message says in text form (queue preview, history). */
+    public const IMAGE_LABEL = '📷 Photo';
 
     /** @return array{0: Message, 1: Conversation} */
     private function storePlayerMessage(User $player, string $body, ?string $clientMessageId): array

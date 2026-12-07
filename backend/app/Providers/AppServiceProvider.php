@@ -53,6 +53,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('chat-typing', fn (Request $request) => Limit::perMinute((int) config('chat.typing_signals_per_minute'))
             ->by('chat-typing:'.$request->user()?->tenant_id.':'.$request->user()?->id));
+
+        // P6-04: receipt photo uploads per player.
+        RateLimiter::for('chat-upload', fn (Request $request) => Limit::perMinute((int) config('receipts.uploads_per_minute'))
+            ->by('chat-upload:'.$request->user()?->tenant_id.':'.$request->user()?->id));
     }
 
     /**

@@ -22,9 +22,13 @@ final class HandoffSummary
         'rejected' => 'not successful',
     ];
 
-    public static function build(string $reason, string $language, string $brandName, string $lastMessage, User $player): string
+    public static function build(string $reason, string $language, string $brandName, string $lastMessage, User $player, ?string $line2 = null): string
     {
         $line1 = implode(' · ', [HandoffReasons::label($reason), strtoupper($language), $brandName]);
+        if ($line2 !== null) {
+            // Phase 6: the receipt reading replaces the quote (still exactly two lines).
+            return $line1."\n".mb_strimwidth(preg_replace('/\s+/u', ' ', $line2) ?? '', 0, 300, '…');
+        }
         $quote = '"'.mb_strimwidth(preg_replace('/\s+/u', ' ', trim($lastMessage)) ?? '', 0, 120, '…').'"';
 
         return $line1."\n".$quote.' · '.self::fact($player);

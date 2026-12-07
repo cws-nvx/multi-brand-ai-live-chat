@@ -60,6 +60,12 @@ final class TurnOutcome
     /** What the staff summary should quote (default: the player's last message). */
     public ?string $summaryQuote = null;
 
+    /** Phase 6: replaces the staff summary's second line (the receipt reading). */
+    public ?string $summaryLine2 = null;
+
+    /** @var list<array{attachment_id: int, status: string, fields: ?array, match: ?array, summary: string}> phase 6 readings, staff only */
+    public array $receiptReadings = [];
+
     public function __construct(public string $language)
     {
     }

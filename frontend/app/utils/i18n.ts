@@ -30,6 +30,9 @@ const labels = {
     tooLong: 'This message is too long.',
     rateLimited: 'You are sending messages too fast. Please wait a moment.',
     loadFailed: 'Could not load the chat. Please refresh the page.',
+    sendPhoto: 'Send a photo (e.g. a receipt)',
+    photo: 'Photo',
+    photoRejected: 'Only JPEG, PNG or WebP photos up to 5 MB can be sent.',
   },
   ms: {
     placeholder: 'Taip mesej…',
@@ -49,6 +52,9 @@ const labels = {
     tooLong: 'Mesej ini terlalu panjang.',
     rateLimited: 'Anda menghantar mesej terlalu cepat. Sila tunggu sebentar.',
     loadFailed: 'Perbualan tidak dapat dimuatkan. Sila muat semula halaman.',
+    sendPhoto: 'Hantar foto (cth. resit)',
+    photo: 'Foto',
+    photoRejected: 'Hanya foto JPEG, PNG atau WebP sehingga 5 MB boleh dihantar.',
   },
   zh: {
     placeholder: '输入消息…',
@@ -68,6 +74,9 @@ const labels = {
     tooLong: '这条消息太长了。',
     rateLimited: '您发送消息太快了，请稍候。',
     loadFailed: '无法加载对话，请刷新页面。',
+    sendPhoto: '发送照片（例如收据）',
+    photo: '照片',
+    photoRejected: '仅可发送5 MB以内的JPEG、PNG或WebP照片。',
   },
 } as const
 

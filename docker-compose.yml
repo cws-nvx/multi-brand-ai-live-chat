@@ -118,6 +118,38 @@ services:
     # cutting it off (Docker's default is 10 s).
     stop_grace_period: 30s
 
+  # Phase 6: the LOCAL receipt reader (P6-01: receipts never leave our
+  # server). Internal only - no "ports:", so nothing outside Docker can reach
+  # it; only our backend containers call http://ocr:8090.
+  ocr:
+    build:
+      context: ./docker/ocr
+    image: novax-chat-ocr:dev
+    restart: unless-stopped
+    mem_limit: 1g
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Phase 6, developers only: draws the dummy test receipts. Never started by
+  # `docker compose up` (profile "tools"); no network at all. Run with:
+  #   docker compose --profile tools run --rm receipt-tools
+  receipt-tools:
+    build:
+      context: ./docker/receipt-tools
+    image: novax-chat-receipt-tools:dev
+    profiles: ["tools"]
+    network_mode: none
+    volumes:
+      - ./scripts/receipts:/work/scripts:ro
+      - ./backend/resources/eval/receipts:/work/out
+    command: ["python", "/work/scripts/generate.py", "/work/out"]
+
   frontend:
     image: node:24-bookworm-slim
     working_dir: /app

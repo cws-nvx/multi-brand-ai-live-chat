@@ -40,6 +40,8 @@ final class TurnContext
         public readonly bool $staffReplied,
         public readonly string $modelMain = 'deepseek-flash',
         public readonly string $modelFallback = 'deepseek-v4-pro',
+        /** @var list<\App\Models\Attachment> phase 6: receipt photos sent in this turn */
+        public readonly array $images = [],
     ) {
     }
 
@@ -54,6 +56,6 @@ final class TurnContext
         return new self($this->mode, $this->conversation, $this->player, $texts, $this->secretHiddenInTurn,
             $this->history, $this->aiEnabled, $this->personaName, $this->personaTone, $this->brandName,
             $this->otherBrandNames, $this->style, $this->timezone, $this->currency, $this->reassurancesSent,
-            $this->staffReplied, $this->modelMain, $this->modelFallback);
+            $this->staffReplied, $this->modelMain, $this->modelFallback, $this->images);
     }
 }

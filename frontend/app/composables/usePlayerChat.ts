@@ -7,7 +7,15 @@ export interface PlayerMessage extends ThreadItem {
   sender_name: string
   body: string
   errorKey?: LabelKey
+  /** Phase 6: the player's own receipt photo (fetched by id, never a public link). */
+  image?: { id: number } | null
+  /** Local preview while the photo is still uploading. */
+  localPreview?: string
 }
+
+/** Phase 6 (P6-04): checked here for a quick message; the server checks the real bytes again. */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
 
 interface ThreadResponse {
   conversation: { id: number; closed: boolean; brand_last_read_message_id: number | null } | null
@@ -132,11 +140,54 @@ export function usePlayerChat(brandId: string, me: { id: number; name: string })
     await post(local)
   }
 
+  /** Photos waiting to be (re)sent, by client id (kept only in this page). */
+  const photoFiles = new Map<string, File>()
+
+  async function postPhoto(local: PlayerMessage, file: File) {
+    const form = new FormData()
+    form.append('image', file)
+    form.append('client_message_id', local.client_message_id as string)
+    try {
+      const res = await api<{ message: PlayerMessage }>('/api/chat/attachments', { method: 'POST', body: form })
+      photoFiles.delete(local.client_message_id as string)
+      if (local.localPreview) URL.revokeObjectURL(local.localPreview)
+      messages.value = mergeMessages(messages.value, [res.message])
+    } catch (e) {
+      const status = statusOf(e)
+      const errorKey: LabelKey = status === 429 ? 'rateLimited' : status === 422 ? 'photoRejected' : 'failed'
+      messages.value = mergeMessages(messages.value, [{ ...local, pending: false, failed: true, errorKey }])
+    }
+  }
+
+  /** Phase 6: send a receipt photo (same safe-resend rule as text). */
+  async function sendPhoto(file: File) {
+    const local: PlayerMessage = {
+      id: null,
+      conversation_id: null,
+      sender: 'user',
+      sender_name: me.name,
+      body: '📷',
+      created_at: new Date().toISOString(),
+      client_message_id: newClientId(),
+      pending: true,
+      localPreview: URL.createObjectURL(file),
+    }
+    if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX_BYTES) {
+      messages.value = mergeMessages(messages.value, [{ ...local, pending: false, failed: true, errorKey: 'photoRejected' }])
+      return
+    }
+    photoFiles.set(local.client_message_id as string, file)
+    messages.value = mergeMessages(messages.value, [local])
+    await postPhoto(local, file)
+  }
+
   /** Resend a failed message with the SAME client id - never a duplicate. */
   async function retry(m: PlayerMessage) {
     const again = { ...m, pending: true, failed: false, errorKey: undefined }
+    const file = m.client_message_id ? photoFiles.get(m.client_message_id) : undefined
+    if (m.localPreview && !file) return // a photo that was refused: pick it again instead
     messages.value = mergeMessages(messages.value, [again])
-    await post(again)
+    await (file ? postPhoto(again, file) : post(again))
   }
 
   /** Tell the brand we have seen their latest message (read receipt). */
@@ -179,5 +230,5 @@ export function usePlayerChat(brandId: string, me: { id: number; name: string })
     },
   }
 
-  return { messages, isReadByBrand, hasMoreBefore, typingName, loadError, load, sync, loadOlder, send, retry, markRead, typing, realtimeHandlers }
+  return { messages, isReadByBrand, hasMoreBefore, typingName, loadError, load, sync, loadOlder, send, sendPhoto, retry, markRead, typing, realtimeHandlers }
 }

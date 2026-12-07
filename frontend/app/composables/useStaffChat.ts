@@ -7,6 +7,18 @@ export interface StaffMessage extends ThreadItem {
   sender_name: string | null
   kind: string
   body: string
+  /** Phase 6: a receipt photo and what the LOCAL reader found (staff only). */
+  image?: ReceiptForStaff | null
+}
+
+export interface ReceiptField { state: 'ok' | 'unclear' | 'missing'; minor?: number | null; currency?: string | null; value?: string | null }
+
+export interface ReceiptForStaff {
+  id: number
+  reading_status: 'pending' | 'read' | 'not_receipt' | 'unavailable'
+  summary: string | null
+  fields: { status: string; amount: ReceiptField; date: ReceiptField; reference: ReceiptField } | null
+  match: { result: 'match' | 'possible_match' | 'no_match' | 'cannot_check'; text: string } | null
 }
 
 export interface StaffConversation {

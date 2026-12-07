@@ -18,6 +18,8 @@ type Brand = { id: string; name: string; primary_color: string }
 
 const brandId = brandFromHost(useRequestURL().host)
 const api = brandId ? useApi(brandId, 'staff') : null
+// Phase 6: receipt photos are fetched with the staff login (never a public link).
+const staffImages = brandId ? useImages(brandId, 'staff') : null
 // Nuxt helpers need the app context; code that runs after an `await` must
 // re-enter it explicitly (nuxtApp.runWithContext).
 const nuxtApp = useNuxtApp()
@@ -204,6 +206,13 @@ async function closeChat() {
   await chatRef.value.close()
 }
 
+const fieldText = receiptFieldText
+
+// Phase 6: load each receipt photo of the open chat (with the staff login).
+watch(() => (chatRef.value?.detail.value?.messages ?? []).map((m) => m.image?.id).filter((id): id is number => !!id), (ids) => {
+  ids.forEach((id) => staffImages?.load(id))
+}, { immediate: true })
+
 function authorLabel(m: StaffMessage): string {
   if (m.sender_type === 'user') return m.sender_name ?? 'Player'
   if (m.sender_type === 'ai') return m.sender_name ?? 'AI'
@@ -366,7 +375,29 @@ const timelineLabel = TIMELINE_LABELS
           <div class="messages">
             <div v-for="m in chatRef.detail.value.messages" :key="m.id ?? m.client_message_id ?? ''" class="msg" :class="m.sender_type">
               <p class="who">{{ authorLabel(m) }}<span v-if="m.kind !== 'text'" class="kind">{{ m.kind }}</span></p>
-              <p class="body">{{ m.body }}</p>
+              <!-- Phase 6: receipt photo + what the LOCAL reader found. A hint only:
+                   always check the photo itself; nothing is credited automatically. -->
+              <div v-if="m.image" class="receipt">
+                <a v-if="staffImages?.urls.value[m.image.id]" :href="staffImages.urls.value[m.image.id]" target="_blank" rel="noopener">
+                  <img class="photo" :src="staffImages.urls.value[m.image.id]" alt="Receipt photo from the player">
+                </a>
+                <p v-else class="body">📷 Photo (loading…)</p>
+                <div class="reading">
+                  <template v-if="m.image.reading_status === 'read' && m.image.fields">
+                    <p><b>Read from the photo</b> (a hint - check the image):</p>
+                    <ul>
+                      <li>Amount: {{ fieldText(m.image.fields.amount, 'amount') }}</li>
+                      <li>Date: {{ fieldText(m.image.fields.date) }}</li>
+                      <li>Reference: {{ fieldText(m.image.fields.reference) }}</li>
+                    </ul>
+                    <p v-if="m.image.match" class="match" :class="m.image.match.result">{{ m.image.match.text }}</p>
+                  </template>
+                  <p v-else-if="m.image.reading_status === 'not_receipt'">Not recognised as a receipt - please look at the photo.</p>
+                  <p v-else-if="m.image.reading_status === 'unavailable'">Reading not available - please look at the photo.</p>
+                  <p v-else>Reading…</p>
+                </div>
+              </div>
+              <p v-else class="body">{{ m.body }}</p>
               <p class="meta">
                 {{ timeOf(m.created_at) }}
                 <template v-if="m.sender_type !== 'user' && m.id !== null && (chatRef.detail.value.conversation.user_last_read_message_id ?? 0) >= m.id"> · Seen</template>
@@ -456,6 +487,15 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: v
 .who { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .kind { margin-left: 6px; font-weight: 400; background: #eee; border-radius: 6px; padding: 0 6px; }
 .body { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.receipt { display: flex; flex-direction: column; gap: 6px; }
+.receipt .photo { display: block; max-width: 260px; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); }
+.reading { font-size: 13px; background: #fafafa; border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; }
+.reading p, .reading ul { margin: 2px 0; }
+.reading ul { padding-left: 18px; }
+.match { font-weight: 600; }
+.match.match { color: #1d7a4b; }
+.match.possible_match, .match.cannot_check { color: #9a6a00; }
+.match.no_match { color: #a12626; }
 .meta { margin: 4px 0 0; font-size: 11px; color: var(--muted); text-align: right; }
 .typing-line { font-size: 12px; color: var(--muted); font-style: italic; margin: 0; }
 .reply { display: flex; flex-direction: column; gap: 6px; }

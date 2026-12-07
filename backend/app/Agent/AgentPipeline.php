@@ -8,6 +8,7 @@ use App\Agent\Model\ModelResult;
 use App\Models\AiTurn;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Receipts\ReceiptService;
 
 /**
  * One turn of the assistant (brief Part H): gates -> instant answer ->
@@ -27,6 +28,7 @@ final class AgentPipeline
     public function __construct(
         private readonly ReplyGuard $guard,
         private readonly ModelClient $model,
+        private readonly ReceiptService $receipts,
     ) {
     }
 
@@ -45,9 +47,30 @@ final class AgentPipeline
             $out->injectionIncrement = 1;
         }
 
+        // Phase 6: receipt photos are read LOCALLY for staff (never shown to
+        // the player, never given to the AI model).
+        if ($ctx->images !== []) {
+            $tools = new ToolBox($ctx->player, $language, $ctx->currency, $ctx->timezone, $ledger);
+            foreach ($ctx->images as $attachment) {
+                $out->receiptReadings[] = $this->receipts->analyse($attachment, $tools, $ctx->currency);
+            }
+            $out->summaryLine2 = implode(' | ', array_column($out->receiptReadings, 'summary'));
+        }
+
         $result = $ctx->mode === TurnContext::MODE_WITH_STAFF
             ? $this->whileWithStaff($ctx, $out, $signals, $ledger)
             : $this->agentTurn($ctx, $out, $signals, $ledger);
+
+        // P6-02: a receipt always goes quietly to staff, high priority. If the
+        // turn's words were already answered, no extra line; otherwise the
+        // usual holding line. A more serious reason (e.g. wellbeing) is kept.
+        if ($ctx->images !== [] && $ctx->mode === TurnContext::MODE_AGENT) {
+            if (! $result->handoff) {
+                $this->handoff($ctx, $result, $ledger, 'receipt_sent', 1, $result->replies === [] ? 'holding' : null);
+            } else {
+                $result->priority = max($result->priority, 1);
+            }
+        }
 
         $result->tools = $ledger->tools();
 
@@ -137,6 +160,15 @@ final class AgentPipeline
 
         if ($s[Gates::STAFF_ACTION]) {
             return $this->handoff($ctx, $out, $ledger, 'staff_action', 0, 'holding');
+        }
+
+        // Phase 6: a photo with no words -> nothing for the assistant to answer
+        // (the AI never sees the image); the receipt rule below sends it to staff.
+        if (trim($ctx->text()) === '' && $ctx->images !== []) {
+            $out->route = AiTurn::ROUTE_NO_REPLY;
+            $out->reason = 'receipt_only';
+
+            return $out;
         }
 
         $tools = new ToolBox($ctx->player, $out->language, $ctx->currency, $ctx->timezone, $ledger);

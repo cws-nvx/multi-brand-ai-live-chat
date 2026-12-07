@@ -81,3 +81,18 @@ export const TIMELINE_LABELS: Record<string, string> = {
 export function summaryLines(summary: string | null | undefined): string[] {
   return (summary ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2)
 }
+
+/** Phase 6: one field of a receipt reading, as staff see it ("unclear" is never guessed). */
+export function receiptFieldText(
+  field: { state: string; minor?: number | null; currency?: string | null; value?: string | null } | null | undefined,
+  kind: 'amount' | 'text' = 'text',
+): string {
+  if (!field || field.state === 'missing') return 'not found'
+  if (field.state !== 'ok') return 'unclear'
+  if (kind === 'amount' && typeof field.minor === 'number') {
+    const symbol = field.currency === 'SGD' ? 'S$' : field.currency === 'MYR' ? 'RM' : ''
+    const value = (field.minor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    return symbol ? `${symbol}${value}` : `${value} (currency not shown)`
+  }
+  return field.value ?? 'unclear'
+}

@@ -4,6 +4,7 @@ namespace App\Chat;
 
 use App\Agent\HandoffReasons;
 use App\Models\AiTurn;
+use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\TenantAiSetting;
@@ -47,6 +48,34 @@ final class ChatPresenter
             'body' => $m->body,
             'created_at' => $m->created_at?->toIso8601String(),
             'client_message_id' => $fromPlayer ? $m->client_message_id : null,
+            // Phase 6: the player's own photo - only its id (the image is fetched
+            // through the access-checked endpoint). Never the reading.
+            'image' => $m->kind === Message::KIND_IMAGE ? $this->imageRef($m) : null,
+        ];
+    }
+
+    /** @return array{id: int}|null */
+    private function imageRef(Message $m): ?array
+    {
+        $id = Attachment::query()->where('message_id', $m->id)->value('id');
+
+        return $id === null ? null : ['id' => (int) $id];
+    }
+
+    /** Phase 6: the photo plus what the LOCAL reader found - staff only. */
+    public function imageForStaff(Message $m): ?array
+    {
+        $a = Attachment::query()->where('message_id', $m->id)->first();
+        if ($a === null) {
+            return null;
+        }
+
+        return [
+            'id' => $a->id,
+            'reading_status' => $a->reading_status,
+            'summary' => $a->reading['summary'] ?? null,
+            'fields' => $a->reading['fields'] ?? null,
+            'match' => $a->reading['match'] ?? null,
         ];
     }
 
@@ -65,6 +94,7 @@ final class ChatPresenter
             'body' => $m->body,
             'created_at' => $m->created_at?->toIso8601String(),
             'client_message_id' => $m->client_message_id,
+            'image' => $m->kind === Message::KIND_IMAGE ? $this->imageForStaff($m) : null,
         ];
     }
 

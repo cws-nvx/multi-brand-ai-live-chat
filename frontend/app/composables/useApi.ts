@@ -7,7 +7,8 @@ import type { Role } from '../utils/session'
 export function useApi(brandId: string, role: Role = 'player') {
   const config = useRuntimeConfig()
 
-  return function api<T>(path: string, options: { method?: 'GET' | 'POST'; body?: Record<string, unknown> } = {}) {
+  // A FormData body (phase 6: a receipt photo) is sent as a normal file upload.
+  return function api<T>(path: string, options: { method?: 'GET' | 'POST'; body?: Record<string, unknown> | FormData } = {}) {
     const token = getToken(brandId, role)
 
     return $fetch<T>(path, {

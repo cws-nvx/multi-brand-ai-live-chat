@@ -1,0 +1,16 @@
+# Pinned (phase 6): exactly the versions resolved and verified on the first
+# build (2026-12-03, self-test passed with the network switched off), so every
+# teammate gets identical packages.
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+pyclipper==1.4.0
+shapely==2.2.0
+PyYAML==6.0.4
+six==1.17.0
+tqdm==4.70.1
+flatbuffers==25.12.19
+packaging==26.4
+protobuf==7.36.2
