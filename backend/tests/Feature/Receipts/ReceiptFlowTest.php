@@ -12,12 +12,16 @@ require_once dirname(__DIR__).'/Agent/AgentHelpers.php';
 use App\Agent\Jobs\ProcessTurn;
 use App\Agent\Texts;
 use App\Agent\TurnRunner;
+use App\Chat\Channels;
 use App\Chat\ChatBroadcast;
+use App\Chat\ChatService;
 use App\Chat\Jobs\AutoCloseIfIdle;
 use App\Models\Attachment;
+use App\Models\Conversation;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -181,4 +185,79 @@ it('limits uploads per player per minute', function () {
     sendPhoto($this->ahmad)->assertCreated();
     sendPhoto($this->ahmad)->assertCreated();
     sendPhoto($this->ahmad)->assertStatus(429);
+});
+
+/*
+| Found 2026-12-08: the reading is saved a few seconds after the photo arrives,
+| but nothing told an open staff page - staff saw "Reading..." until they
+| clicked the chat again or reloaded. And if staff replied while the photo was
+| being read, the reading was thrown away (stuck on "Reading..." for good).
+*/
+
+/** Live updates of one message, per channel. */
+function messageUpdates(): Collection
+{
+    return collect(Event::dispatched(ChatBroadcast::class))
+        ->map(fn ($e) => $e[0])
+        ->filter(fn (ChatBroadcast $e) => $e->type === ChatBroadcast::MESSAGE_UPDATED)
+        ->values();
+}
+
+it('tells the open staff page when the reading is ready, while the chat is already with staff', function () {
+    fakeReader(['Amount RM 200.00', 'Date '.now()->subDays(2)->format('d/m/Y')]);
+    sendPhoto($this->ahmad)->assertCreated();            // first photo: the chat goes to staff
+    expect(latestConversation($this->ahmad)->status)->toBe('handed_off');
+    Event::fake([ChatBroadcast::class]);                  // watch only what the second photo sends
+
+    sendPhoto($this->ahmad)->assertCreated();             // second photo: already with staff, no new alert
+
+    $second = asBrand('acme', fn () => Attachment::orderByDesc('id')->firstOrFail());
+    $updates = messageUpdates();
+    expect($second->reading_status)->toBe('read')
+        ->and($updates)->toHaveCount(1)
+        ->and($updates[0]->channel)->toBe(Channels::staff($this->ahmad->tenant_id))
+        ->and($updates[0]->data['id'])->toBe($second->message_id)
+        ->and($updates[0]->data['image']['reading_status'])->toBe('read')
+        ->and($updates[0]->data['image']['match']['result'])->toBe('match');
+});
+
+it('never sends the reading to the player', function () {
+    fakeReader(['Amount RM 200.00', 'Date '.now()->subDays(2)->format('d/m/Y'), 'Reference: AB12CD34EF']);
+    sendPhoto($this->ahmad)->assertCreated();
+
+    $toPlayer = collect(Event::dispatched(ChatBroadcast::class))->map(fn ($e) => $e[0])
+        ->filter(fn (ChatBroadcast $e) => $e->channel === Channels::user($this->ahmad->tenant_id, $this->ahmad->id));
+    expect($toPlayer)->not->toBeEmpty()
+        ->and($toPlayer->filter(fn ($e) => $e->type === ChatBroadcast::MESSAGE_UPDATED))->toBeEmpty()
+        ->and(json_encode($toPlayer->map(fn ($e) => $e->data)->all()))->not->toContain('AB12CD34EF')->not->toContain('reading');
+});
+
+it('also updates the open chat when the photo is the first message (chat still with the AI)', function () {
+    fakeReader(['Amount RM 200.00']);
+    sendPhoto($this->ahmad)->assertCreated();
+
+    $updates = messageUpdates();
+    expect($updates)->toHaveCount(1)
+        ->and($updates[0]->data['image']['reading_status'])->toBe('read');
+});
+
+it('keeps the reading when staff reply while the photo is being read', function () {
+    $farah = seededUser('farah@acme.test');
+    $ahmad = $this->ahmad;
+    Http::fake(['http://ocr:8090/read' => function () use ($farah, $ahmad) {
+        // While the photo is being read, Farah replies in the staff tab.
+        $conversation = Conversation::where('user_id', $ahmad->id)->firstOrFail();
+        app(ChatService::class)->staffReply($farah, $conversation, 'Farah here, checking your receipt.', null);
+
+        return Http::response(['lines' => [['text' => 'Amount RM 200.00', 'confidence' => 0.98, 'box' => [[10, 20], [300, 20], [300, 40], [10, 40]]]], 'ms' => 120]);
+    }]);
+
+    sendPhoto($this->ahmad)->assertCreated();
+
+    $attachment = asBrand('acme', fn () => Attachment::firstOrFail());
+    expect(latestTurn($this->ahmad)->route)->toBe('dropped')           // staff won: no automatic message
+        ->and(aiReplies($this->ahmad))->toBe([])
+        ->and($attachment->reading_status)->toBe('read')                // ...but the reading is kept
+        ->and($attachment->reading['fields']['amount']['minor'] ?? null)->toBe(20000)
+        ->and(messageUpdates())->toHaveCount(1);                        // and shown on the open staff page
 });

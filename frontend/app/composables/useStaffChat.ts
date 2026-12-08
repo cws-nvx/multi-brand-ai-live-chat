@@ -222,6 +222,11 @@ export function useStaffChat(brandId: string, me: { id: number; name: string }) 
         }
       }
     },
+    // A photo's reading is ready (a few seconds after the photo): update it in place.
+    'message.updated': (m: StaffMessage) => {
+      const d = detail.value
+      if (d && d.conversation.id === m.conversation_id) d.messages = replaceShown(d.messages, m)
+    },
     'conversation.updated': (c: StaffConversation) => {
       const before = queue.value.find((x) => x.id === c.id)
       upsertQueue(c)

@@ -201,6 +201,17 @@ final class ChatService
             $this->presenter->forStaff($message));
     }
 
+    /** A photo's reading is ready: the photo message again, with the reading - staff channel only. */
+    public function announcePhotoReading(int $messageId, Conversation $conversation): void
+    {
+        $message = Message::query()->find($messageId);
+        if ($message === null) {
+            return;
+        }
+        $this->broadcast(ChatBroadcast::MESSAGE_UPDATED, $this->staffChannel($conversation),
+            $this->presenter->forStaff($message));
+    }
+
     /** Handoff alert with the two-line summary - staff channel only (silent for the player). */
     public function announceHandoff(Conversation $conversation): void
     {

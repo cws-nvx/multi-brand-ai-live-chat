@@ -1,6 +1,6 @@
 // Merging chat messages from several sources without duplicates or gaps.
 import { describe, expect, it } from 'vitest'
-import { lastServerId, mergeMessages, waitingLevel, waitingMinutes, withDividers } from '../app/utils/thread'
+import { lastServerId, mergeMessages, replaceShown, waitingLevel, waitingMinutes, withDividers } from '../app/utils/thread'
 
 type M = { id: number | null; conversation_id: number | null; client_message_id?: string | null; body: string; created_at?: string; pending?: boolean; failed?: boolean }
 const msg = (id: number | null, body: string, extra: Partial<M> = {}): M => ({ id, conversation_id: 1, body, ...extra })
@@ -65,5 +65,27 @@ describe('waiting colours for staff (internal only)', () => {
     ['2026-12-02T10:05:00Z', 'red'],
   ])('waiting since %s -> %s', (since, level) => {
     expect(waitingLevel(waitingMinutes(since as string | null, now))).toBe(level)
+  })
+})
+
+// Found 2026-12-08: a photo's reading arrives a few seconds after the photo.
+describe('replaceShown (a message sent again with new details)', () => {
+  const photo: M = { id: 7, conversation_id: 1, body: 'Photo (reading...)' }
+  const list: M[] = [{ id: 5, conversation_id: 1, body: 'hi' }, photo, { id: 9, conversation_id: 1, body: 'later' }]
+
+  it('swaps in the newer copy, in the same place', () => {
+    const out = replaceShown(list, { id: 7, conversation_id: 1, body: 'Photo (read)' })
+    expect(out.map((m) => m.body)).toEqual(['hi', 'Photo (read)', 'later'])
+  })
+
+  it('adds nothing when the message is not shown (another chat, or not loaded yet)', () => {
+    expect(replaceShown(list, { id: 99, conversation_id: 1, body: 'x' })).toBe(list)
+    expect(replaceShown(list, { id: 7, conversation_id: 2, body: 'x' })).toBe(list)
+  })
+
+  it('keeps unsent messages of our own where they are', () => {
+    const withPending = [...list, { id: null, conversation_id: 1, body: 'sending', client_message_id: 'c1', pending: true }]
+    expect(replaceShown(withPending, { id: 7, conversation_id: 1, body: 'Photo (read)' }).map((m) => m.body))
+      .toEqual(['hi', 'Photo (read)', 'later', 'sending'])
   })
 })

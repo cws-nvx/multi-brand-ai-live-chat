@@ -222,6 +222,20 @@ final class TurnRunner
                 $conversation->addFlag(Conversation::FLAG_SUSPICIOUS);
             }
 
+            // Phase 6: keep each receipt reading with its photo (staff only) -
+            // also when staff replied first below: the reading is for staff.
+            $readPhotos = [];
+            foreach ($outcome->receiptReadings as $reading) {
+                $attachment = Attachment::query()->find($reading['attachment_id']);
+                if ($attachment !== null) {
+                    $attachment->reading_status = $reading['status'];
+                    $attachment->reading = ['fields' => $reading['fields'], 'match' => $reading['match'], 'summary' => $reading['summary']];
+                    $attachment->read_at = now();
+                    $attachment->save();
+                    $readPhotos[] = $attachment->message_id;
+                }
+            }
+
             // P3-01: a staff reply (or close) during the turn wins.
             $dropped = $ctx->mode === TurnContext::MODE_AGENT && $conversation->status !== Conversation::AI_ANSWERING;
             if ($dropped) {
@@ -233,18 +247,7 @@ final class TurnRunner
                 $this->chat->recordEvent($conversation, ConversationEvent::AI_REPLY_DROPPED, 'ai', null, ['reason' => 'staff_replied_first']);
                 $this->recordTurn($conversation, $messages, $outcome, [], $started);
 
-                return ['conversation' => $conversation, 'messages' => [], 'handoffAlert' => false];
-            }
-
-            // Phase 6: keep each receipt reading with its photo (staff only).
-            foreach ($outcome->receiptReadings as $reading) {
-                $attachment = Attachment::query()->find($reading['attachment_id']);
-                if ($attachment !== null) {
-                    $attachment->reading_status = $reading['status'];
-                    $attachment->reading = ['fields' => $reading['fields'], 'match' => $reading['match'], 'summary' => $reading['summary']];
-                    $attachment->read_at = now();
-                    $attachment->save();
-                }
+                return ['conversation' => $conversation, 'messages' => [], 'handoffAlert' => false, 'readPhotos' => $readPhotos];
             }
 
             $stored = [];
@@ -291,9 +294,14 @@ final class TurnRunner
             $conversation->save();
             $this->recordTurn($conversation, $messages, $outcome, $stored, $started);
 
-            return ['conversation' => $conversation, 'messages' => $stored, 'handoffAlert' => $handoffAlert];
+            return ['conversation' => $conversation, 'messages' => $stored, 'handoffAlert' => $handoffAlert, 'readPhotos' => $readPhotos];
         });
 
+        // The photo reached staff before it was read: send it again with
+        // the reading, so an open staff page does not stay on "Reading...".
+        foreach ($result['readPhotos'] as $messageId) {
+            $this->chat->announcePhotoReading($messageId, $result['conversation']);
+        }
         $this->announce($ctx, $result['conversation'], $result['messages'], $result['handoffAlert']);
     }
 
