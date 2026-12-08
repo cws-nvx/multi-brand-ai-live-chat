@@ -138,7 +138,13 @@ export function useStaffChat(brandId: string, me: { id: number; name: string }) 
   async function open(id: number) {
     selectedId.value = id
     sendError.value = null
-    detail.value = await api<StaffDetail>(`/api/staff/conversations/${id}`)
+    try {
+      detail.value = await api<StaffDetail>(`/api/staff/conversations/${id}`)
+    } catch (e) {
+      // An ended login (401) already starts the page again; anything else is shown.
+      if (!isUnauthorized(e)) sendError.value = 'Could not open this chat. Please try again.'
+      return
+    }
     await markRead()
   }
 

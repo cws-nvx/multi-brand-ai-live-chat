@@ -12,6 +12,7 @@
  */
 import type { StaffConversation, StaffMessage } from '../composables/useStaffChat'
 import type { StaffTab } from '../utils/staff'
+import type { LoginNotice } from '../utils/session'
 
 type Me = { id: number; tenant_id: string; role: 'player' | 'staff'; name: string }
 type Brand = { id: string; name: string; primary_color: string }
@@ -26,6 +27,8 @@ const nuxtApp = useNuxtApp()
 const me = ref<Me | null>(null)
 const brand = ref<Brand | null>(null)
 const state = ref<'loading' | 'ready' | 'not-staff' | 'error'>('loading')
+// Why the login screen is shown again (login ended, or changed in another tab).
+const loginNotice = ref<LoginNotice | null>(null)
 const draft = ref('')
 const now = ref(Date.now())
 const alertsOn = ref(false)
@@ -146,7 +149,21 @@ function staffLogout() {
   window.location.reload()
 }
 
+/** Another tab logged staff out or in as someone else: start again, never act as them. */
+function onStorage(e: StorageEvent) {
+  if (brandId && loginChangedElsewhere(e, brandId, 'staff', tokenAtLoad)) {
+    setLoginNotice(brandId, 'staff', 'changed')
+    window.location.reload()
+  }
+}
+let tokenAtLoad: string | null = null
+
 onMounted(async () => {
+  if (brandId) {
+    loginNotice.value = takeLoginNotice(brandId, 'staff')
+    tokenAtLoad = getToken(brandId, 'staff')
+    window.addEventListener('storage', onStorage)
+  }
   if (!api || !brandId || !getToken(brandId, 'staff')) {
     state.value = 'not-staff'
     await loadDemoStaff()
@@ -175,12 +192,14 @@ onMounted(async () => {
     clock = setInterval(() => { now.value = Date.now(); tickRedAlerts() }, 15000)
     document.title = `Staff inbox · ${brand.value.name}`
     state.value = 'ready'
-  } catch {
-    state.value = 'error'
+  } catch (e) {
+    // An ended login (401) already starts the page again on the login screen.
+    if (!isUnauthorized(e)) state.value = 'error'
   }
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('storage', onStorage)
   clearInterval(clock)
   clearInterval(poll)
   realtime?.stop()
@@ -243,6 +262,7 @@ const timelineLabel = TIMELINE_LABELS
     <p v-if="state === 'loading'" class="center muted">Loading…</p>
     <section v-else-if="state === 'not-staff'" class="card narrow">
       <h1>Staff inbox</h1>
+      <p v-if="loginNotice" class="notice" role="status">{{ loginNoticeText(loginNotice) }}</p>
       <template v-if="demoStaff.length">
         <p class="muted small">Demo login · local development only</p>
         <div class="staff-list">
@@ -435,6 +455,7 @@ const timelineLabel = TIMELINE_LABELS
 </template>
 
 <style scoped>
+.notice { background: #fff7e6; border: 1px solid #f0c36d; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 .staff { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 h1 { margin: 0; font-size: 22px; }
