@@ -96,3 +96,16 @@ export function waitingLevel(minutes: number | null): 'none' | 'normal' | 'amber
   if (minutes >= 2) return 'amber'
   return 'normal'
 }
+
+/**
+ * A message already shown, sent again with new details (staff: a photo's
+ * reading arrives a few seconds after the photo). Swaps in the newer copy in
+ * the same place; adds nothing if that message is not on screen.
+ */
+export function replaceShown<T extends ThreadItem>(existing: T[], updated: T): T[] {
+  const i = existing.findIndex((m) => m.id !== null && m.id === updated.id && m.conversation_id === updated.conversation_id)
+  if (i === -1) return existing
+  const out = existing.slice()
+  out[i] = updated
+  return out
+}

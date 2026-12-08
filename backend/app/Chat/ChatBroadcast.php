@@ -27,6 +27,9 @@ final class ChatBroadcast implements ShouldBroadcast
 
     public const MESSAGE_CREATED = 'message.created';
 
+    /** A message staff already have, sent again with new details (a photo's reading) - staff channel only. */
+    public const MESSAGE_UPDATED = 'message.updated';
+
     public const MESSAGE_READ = 'message.read';
 
     public const CONVERSATION_UPDATED = 'conversation.updated';
