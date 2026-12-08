@@ -52,8 +52,8 @@ Prices: DeepSeek peak (flash US$0.30 / 1M input, US$1.20 / 1M output; off-peak h
 
 ## 7. Honest limits
 
-Dummy data and generated receipt pictures (real photos will read worse); safety phrase lists cover common wording, not every wording; `php artisan serve` is a development server; Pusher numbers are estimates; no load test yet; Redis runs without saving to disk, so a Redis restart drops pending "close this chat after 30 min of silence" timers (the chat then stays open until staff close it or the player writes).
+Dummy data and generated receipt pictures (real photos will read worse); safety phrase lists cover common wording, not every wording; `php artisan serve` is a development server; Pusher numbers are estimates; one AI worker today, so a burst of players waits in line (more data does not slow it: every look-up is one player's indexed rows). A small local test with 10 players at once (2 receipt photos each) gave a last reply after 18 s with 1 worker and 13 s with 2, with no double answers; it was not twice as fast because both workers share one photo reader. No full load test yet; Redis runs without saving to disk, so a Redis restart drops pending "close this chat after 30 min of silence" timers (the chat then stays open until staff close it or the player writes).
 
 ## 8. Ideas for v2
 
-Production web server + load test (real hosting cost); self-hosted WebSocket (Laravel Reverb) when traffic outgrows the plan; a consented set of real receipt photos, and a staff button that opens the matching deposit; staff canned replies and notes; a per-brand cost dashboard; a regular sweep that closes idle chats even after a restart.
+Production web server + load test (real hosting cost); workers that scale with the queue between a minimum and a maximum, together with a database connection pooler, more photo readers and a higher model limit (still behind the spend cap); self-hosted WebSocket (Laravel Reverb) when traffic outgrows the plan; a consented set of real receipt photos, and a staff button that opens the matching deposit; staff canned replies and notes; a per-brand cost dashboard; a regular sweep that closes idle chats even after a restart.
